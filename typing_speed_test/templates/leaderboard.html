@@ -3,283 +3,271 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="View the top typists on Typing Master leaderboard">
-    <title>Leaderboard - Typing Master</title>
+    <meta name="description" content="Global typing speed leaderboard on TypingMaster.">
+    <title>Leaderboard | TypingMaster</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏆</text></svg>">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23141416'/><rect x='6' y='7' width='3' height='18' rx='1.5' fill='%23f59e0b'/><text x='20' y='21' text-anchor='middle' font-family='monospace' font-weight='700' font-size='13' fill='%23f4f4f5'>TM</text></svg>">
 </head>
-
 <body>
 
-    <!-- NAVBAR -->
-    <nav class="navbar" role="navigation" aria-label="Main navigation">
-        <div class="logo">
-            <span class="logo-icon">⌨</span>
-            <span class="logo-text">Typing Master</span>
+    {% set stats = namespace(total_tests=0, avg_wpm_sum=0) %}
+    {% for row in data %}
+        {% set stats.total_tests = stats.total_tests + (row[3]|int) %}
+        {% set stats.avg_wpm_sum = stats.avg_wpm_sum + (row[1]|int) %}
+    {% endfor %}
+
+    <header class="site-header">
+        <div class="page-shell header-inner">
+            <a href="{{ url_for('home') }}" class="brand">
+                <span class="brand-bar" aria-hidden="true"></span>
+                <span class="brand-name">TypingMaster</span>
+            </a>
+
+            <button type="button" class="mobile-toggle" id="mobile-toggle" aria-label="Toggle navigation" aria-expanded="false">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    <line x1="4" y1="7" x2="20" y2="7"></line>
+                    <line x1="4" y1="12" x2="20" y2="12"></line>
+                    <line x1="4" y1="17" x2="20" y2="17"></line>
+                </svg>
+            </button>
+
+            <nav class="nav-menu" id="nav-menu" aria-label="Primary navigation">
+                <a href="{{ url_for('home') }}" class="nav-item">Practice</a>
+                <a href="{{ url_for('games') }}" class="nav-item">Games</a>
+                <a href="{{ url_for('leaderboard') }}" class="nav-item active">Leaderboard</a>
+
+                <span class="nav-divider" aria-hidden="true"></span>
+
+                {% if session.get('user_id') %}
+                <a href="{{ url_for('profile') }}" class="nav-user-pill" title="Profile & security">
+                    <span class="nav-avatar">{{ session.get('username', 'U')[0]|upper }}</span>
+                    <span>{{ session.get('username') }}</span>
+                </a>
+                <a href="{{ url_for('logout') }}" class="nav-item">Sign Out</a>
+                {% else %}
+                <a href="{{ url_for('login') }}" class="nav-item">Sign In</a>
+                <a href="{{ url_for('register') }}" class="nav-cta">Create Account</a>
+                {% endif %}
+            </nav>
         </div>
+    </header>
 
-        <button class="mobile-menu-btn" aria-label="Toggle menu">
-            <span></span>
-            <span></span>
-            <span></span>
-        </button>
+    <main class="page-shell main-content">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                <div class="flash-stack" role="status">
+                    {% for category, message in messages %}
+                        <div class="flash-banner {{ category }}">
+                            <span>{{ message }}</span>
+                            <button type="button" class="flash-close" aria-label="Dismiss message" onclick="this.parentElement.remove()">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                                </svg>
+                            </button>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% endwith %}
 
-        <div class="nav-links">
-            <a href="/" class="nav-link">
-                <span class="nav-icon">🏠</span>
-                <span class="nav-text">Home</span>
-            </a>
-            <a href="/profile" class="nav-link">
-                <span class="nav-icon">👤</span>
-                <span class="nav-text">Profile</span>
-            </a>
-            <a href="/leaderboard" class="nav-link active">
-                <span class="nav-icon">🏆</span>
-                <span class="nav-text">Leaderboard</span>
-            </a>
-        </div>
-    </nav>
-
-    <!-- MAIN CONTAINER -->
-    <main class="container" role="main">
-        
-        <header class="header-section">
-            <h1 class="main-title">
-                <span class="title-icon">🏆</span>
-                Global Leaderboard
-            </h1>
-            <p class="subtitle">Compete with the best typists around the world</p>
+        <header class="page-hero">
+            <div>
+                <span class="page-eyebrow">Weekly Standings · 7-Day Cycle</span>
+                <h1>Leaderboard</h1>
+                <p>Ranked by peak verified net WPM. Scores reset automatically every 7 days.</p>
+            </div>
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                {% if reset_info %}
+                <div class="reset-countdown-pill" id="reset-countdown" data-next-reset="{{ reset_info.next_reset_iso }}">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <polyline points="12 6 12 12 16 14"></polyline>
+                    </svg>
+                    <span>Resets in <strong class="tabular" id="reset-countdown-text">{{ reset_info.days_left }}d {{ reset_info.hours_left }}h {{ reset_info.minutes_left }}m</strong></span>
+                </div>
+                {% endif %}
+                <a href="{{ url_for('home') }}" class="btn btn-primary">Take Typing Test</a>
+            </div>
         </header>
 
-        <!-- Filter Options -->
-        <section class="filter-section" aria-label="Leaderboard filters">
-            <div class="filter-buttons">
-                <button class="btn btn-filter active" data-filter="all">
-                    🌍 All Time
-                </button>
-                <button class="btn btn-filter" data-filter="monthly">
-                    📅 This Month
-                </button>
-                <button class="btn btn-filter" data-filter="weekly">
-                    📆 This Week
-                </button>
-                <button class="btn btn-filter" data-filter="daily">
-                    ☀️ Today
-                </button>
+        <section class="kpi-grid-4" aria-label="Leaderboard summary">
+            <div class="zen-card kpi-card">
+                <span>Ranked Players</span>
+                <strong class="tabular">{{ data|length }}</strong>
             </div>
-            
-            <div class="search-box">
-                <input 
-                    type="text" 
-                    id="searchInput" 
-                    placeholder="🔍 Search username..." 
-                    autocomplete="off"
-                    aria-label="Search leaderboard">
+            <div class="zen-card kpi-card kpi-highlight">
+                <span>Peak Speed</span>
+                <strong class="tabular">{% if data %}{{ data[0][1] }} WPM{% else %}0 WPM{% endif %}</strong>
+            </div>
+            <div class="zen-card kpi-card">
+                <span>Avg Best WPM</span>
+                <strong class="tabular">{% if data|length > 0 %}{{ (stats.avg_wpm_sum / data|length)|round(1) }}{% else %}0{% endif %}</strong>
+            </div>
+            <div class="zen-card kpi-card">
+                <span>Total Tests</span>
+                <strong class="tabular">{{ stats.total_tests }}</strong>
             </div>
         </section>
 
-        <!-- Top 3 Podium -->
         {% if data|length >= 3 %}
-        <section class="podium-section" aria-label="Top 3 typists">
-            <div class="podium">
-                <!-- 2nd Place -->
-                <div class="podium-item second-place">
-                    <div class="podium-rank">🥈</div>
-                    <div class="podium-avatar">
-                        {{ data[1][0][0]|upper }}
-                    </div>
-                    <div class="podium-name">{{ data[1][0] }}</div>
-                    <div class="podium-wpm">{{ data[1][1] }} WPM</div>
-                    <div class="podium-bar"></div>
-                </div>
+        <section class="podium-grid" aria-label="Top three players">
+            <article class="zen-card podium-card podium-second">
+                <span class="podium-rank">Rank #2</span>
+                <div class="podium-avatar">{{ data[1][0][0]|upper }}</div>
+                <h2 class="podium-name">{{ data[1][0] }}</h2>
+                <p class="podium-wpm tabular">{{ data[1][1] }} WPM</p>
+                <p class="podium-meta tabular">{{ "%.1f"|format(data[1][2]|float) }}% accuracy · {{ data[1][3] }} tests</p>
+            </article>
 
-                <!-- 1st Place -->
-                <div class="podium-item first-place">
-                    <div class="podium-crown">👑</div>
-                    <div class="podium-rank">🥇</div>
-                    <div class="podium-avatar">
-                        {{ data[0][0][0]|upper }}
-                    </div>
-                    <div class="podium-name">{{ data[0][0] }}</div>
-                    <div class="podium-wpm">{{ data[0][1] }} WPM</div>
-                    <div class="podium-bar"></div>
-                </div>
+            <article class="zen-card podium-card podium-first">
+                <span class="podium-rank">Champion · #1</span>
+                <div class="podium-avatar">{{ data[0][0][0]|upper }}</div>
+                <h2 class="podium-name">{{ data[0][0] }}</h2>
+                <p class="podium-wpm tabular">{{ data[0][1] }} WPM</p>
+                <p class="podium-meta tabular">{{ "%.1f"|format(data[0][2]|float) }}% accuracy · {{ data[0][3] }} tests</p>
+            </article>
 
-                <!-- 3rd Place -->
-                <div class="podium-item third-place">
-                    <div class="podium-rank">🥉</div>
-                    <div class="podium-avatar">
-                        {{ data[2][0][0]|upper }}
-                    </div>
-                    <div class="podium-name">{{ data[2][0] }}</div>
-                    <div class="podium-wpm">{{ data[2][1] }} WPM</div>
-                    <div class="podium-bar"></div>
-                </div>
-            </div>
+            <article class="zen-card podium-card podium-third">
+                <span class="podium-rank">Rank #3</span>
+                <div class="podium-avatar">{{ data[2][0][0]|upper }}</div>
+                <h2 class="podium-name">{{ data[2][0] }}</h2>
+                <p class="podium-wpm tabular">{{ data[2][1] }} WPM</p>
+                <p class="podium-meta tabular">{{ "%.1f"|format(data[2][2]|float) }}% accuracy · {{ data[2][3] }} tests</p>
+            </article>
         </section>
         {% endif %}
 
-        <!-- Leaderboard Table -->
-        <section class="leaderboard-section" aria-label="Full leaderboard">
-            <div class="table-container">
-                <table class="leaderboard-table">
+        <section class="zen-card" style="overflow: hidden;" aria-label="All player rankings">
+            <div class="section-card-header">
+                <div>
+                    <h2 class="section-card-title">All Standings</h2>
+                    <p class="section-card-sub">Filter players by username</p>
+                </div>
+
+                <div class="search-field">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                    <input type="search" id="searchInput" placeholder="Search username..." aria-label="Search username">
+                </div>
+            </div>
+
+            <div class="table-wrap">
+                <table class="data-table">
                     <thead>
                         <tr>
-                            <th class="rank-col">Rank</th>
-                            <th class="user-col">Username</th>
-                            <th class="wpm-col">Best WPM</th>
-                            <th class="accuracy-col">Accuracy</th>
-                            <th class="tests-col">Tests</th>
-                            <th class="date-col">Date</th>
+                            <th>Rank</th>
+                            <th>Player</th>
+                            <th>Best WPM</th>
+                            <th>Avg Accuracy</th>
+                            <th>Tests</th>
                         </tr>
                     </thead>
                     <tbody id="leaderboardBody">
                         {% for row in data %}
-                        <tr class="leaderboard-row" data-username="{{ row[0]|lower }}">
-                            <td class="rank-cell">
-                                {% if loop.index == 1 %}
-                                    <span class="rank-badge gold">🥇</span>
-                                {% elif loop.index == 2 %}
-                                    <span class="rank-badge silver">🥈</span>
-                                {% elif loop.index == 3 %}
-                                    <span class="rank-badge bronze">🥉</span>
-                                {% else %}
-                                    <span class="rank-number">{{ loop.index }}</span>
-                                {% endif %}
+                        <tr class="leaderboard-row {{ 'is-current-user' if session.get('username') == row[0] else '' }}"
+                            data-username="{{ row[0]|lower }}">
+                            <td>
+                                <span class="rank-badge {{ 'rank-1' if loop.index == 1 else '' }}">#{{ loop.index }}</span>
                             </td>
-                            <td class="user-cell">
-                                <div class="user-info">
-                                    <div class="user-avatar">
-                                        {{ row[0][0]|upper }}
-                                    </div>
-                                    <span class="user-name">{{ row[0] }}</span>
+                            <td>
+                                <div class="player-cell">
+                                    <span class="player-avatar">{{ row[0][0]|upper }}</span>
+                                    <span class="player-name">{{ row[0] }}</span>
+                                    {% if session.get('username') == row[0] %}
+                                    <span class="you-tag">you</span>
+                                    {% endif %}
                                 </div>
                             </td>
-                            <td class="wpm-cell">
-                                <span class="wpm-value">{{ row[1] }}</span>
-                                <span class="wpm-label">WPM</span>
-                            </td>
-                            <td class="accuracy-cell">
-                                {% if row[2] is defined %}
-                                    <div class="accuracy-bar">
-                                        <div class="accuracy-fill" style="width: {{ row[2] }}%"></div>
-                                        <span class="accuracy-text">{{ row[2] }}%</span>
+                            <td class="wpm-cell tabular">{{ row[1] }} WPM</td>
+                            <td>
+                                <div class="accuracy-bar-wrap">
+                                    <div class="accuracy-track" aria-hidden="true">
+                                        <div class="accuracy-fill" style="width: {{ [row[2]|float, 100]|min }}%"></div>
                                     </div>
-                                {% else %}
-                                    <span class="accuracy-text">--</span>
-                                {% endif %}
+                                    <span class="tabular">{{ "%.1f"|format(row[2]|float) }}%</span>
+                                </div>
                             </td>
-                            <td class="tests-cell">
-                                {% if row[3] is defined %}
-                                    {{ row[3] }}
-                                {% else %}
-                                    --
-                                {% endif %}
-                            </td>
-                            <td class="date-cell">
-                                {% if row[4] is defined %}
-                                    {{ row[4] }}
-                                {% else %}
-                                    --
-                                {% endif %}
-                            </td>
+                            <td class="tabular">{{ row[3] }}</td>
                         </tr>
                         {% else %}
-                        <tr class="empty-row">
-                            <td colspan="6">
+                        <tr>
+                            <td colspan="5">
                                 <div class="empty-state">
-                                    <div class="empty-icon">📭</div>
-                                    <p class="empty-text">No records yet. Be the first!</p>
-                                    <a href="/" class="btn btn-primary">Start Typing</a>
+                                    <p>No records for this 7-day cycle yet. Complete a test to claim rank #1.</p>
                                 </div>
                             </td>
                         </tr>
                         {% endfor %}
+                        <tr id="noSearchMatches" style="display: none;">
+                            <td colspan="5">
+                                <div class="empty-state">
+                                    <p>No players match your search query.</p>
+                                </div>
+                            </td>
+                        </tr>
                     </tbody>
                 </table>
             </div>
         </section>
-
-        <!-- Stats Summary -->
-        <section class="stats-summary" aria-label="Leaderboard statistics">
-            <div class="summary-cards">
-                <div class="summary-card">
-                    <div class="summary-icon">👥</div>
-                    <div class="summary-content">
-                        <h3 class="summary-value">{{ data|length }}</h3>
-                        <p class="summary-label">Total Players</p>
-                    </div>
-                </div>
-                <div class="summary-card">
-                    <div class="summary-icon">⚡</div>
-                    <div class="summary-content">
-                        <h3 class="summary-value">
-                            {% if data %}{{ data[0][1] }}{% else %}0{% endif %}
-                        </h3>
-                        <p class="summary-label">Highest WPM</p>
-                    </div>
-                </div>
-                <div class="summary-card">
-                    <div class="summary-icon">📊</div>
-                    <div class="summary-content">
-                        <h3 class="summary-value">
-                            {% if data %}
-                                {{ (data|map(attribute=1)|sum / data|length)|round(1) }}
-                            {% else %}
-                                0
-                            {% endif %}
-                        </h3>
-                        <p class="summary-label">Average WPM</p>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <!-- Refresh Button -->
-        <section class="action-section">
-            <button onclick="refreshLeaderboard()" class="btn btn-secondary">
-                <span class="btn-icon">🔄</span>
-                <span class="btn-text">Refresh</span>
-            </button>
-        </section>
-
     </main>
 
-    <!-- Footer -->
-    <footer class="footer" role="contentinfo">
-        <p>&copy; 2024 Typing Master. All rights reserved.</p>
+    <footer class="site-footer">
+        <div class="page-shell footer-inner">
+            <span>TypingMaster</span>
+            <span>Global rankings update automatically after each saved session</span>
+        </div>
     </footer>
 
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
     <script>
-        // Search functionality
-        document.getElementById('searchInput').addEventListener('input', function(e) {
-            const searchTerm = e.target.value.toLowerCase();
-            const rows = document.querySelectorAll('.leaderboard-row');
-            
-            rows.forEach(row => {
-                const username = row.getAttribute('data-username');
-                if (username.includes(searchTerm)) {
-                    row.style.display = '';
-                } else {
-                    row.style.display = 'none';
+        const searchInput = document.getElementById("searchInput");
+        const noMatchesRow = document.getElementById("noSearchMatches");
+
+        if (searchInput) {
+            searchInput.addEventListener("input", function () {
+                const query = this.value.trim().toLowerCase();
+                const rows = document.querySelectorAll(".leaderboard-row");
+                let visibleCount = 0;
+
+                rows.forEach((row) => {
+                    const match = row.dataset.username.includes(query);
+                    row.style.display = match ? "" : "none";
+                    if (match) visibleCount++;
+                });
+
+                if (noMatchesRow && rows.length > 0) {
+                    noMatchesRow.style.display = visibleCount === 0 ? "" : "none";
                 }
             });
-        });
+        }
 
-        // Filter buttons
-        document.querySelectorAll('.btn-filter').forEach(btn => {
-            btn.addEventListener('click', function() {
-                document.querySelectorAll('.btn-filter').forEach(b => b.classList.remove('active'));
-                this.classList.add('active');
-                // Add filter logic here
-            });
-        });
-
-        // Refresh leaderboard
-        function refreshLeaderboard() {
-            location.reload();
+        const countdownEl = document.getElementById("reset-countdown");
+        const countdownText = document.getElementById("reset-countdown-text");
+        if (countdownEl && countdownText) {
+            const targetMs = Date.parse(countdownEl.dataset.nextReset || "");
+            if (!Number.isNaN(targetMs)) {
+                const tickCountdown = () => {
+                    const diffSec = Math.max(0, Math.floor((targetMs - Date.now()) / 1000));
+                    if (diffSec === 0) {
+                        countdownText.textContent = "0d 0h 0m 0s";
+                        return;
+                    }
+                    const d = Math.floor(diffSec / 86400);
+                    const h = Math.floor((diffSec % 86400) / 3600);
+                    const m = Math.floor((diffSec % 3600) / 60);
+                    const s = diffSec % 60;
+                    countdownText.textContent = `${d}d ${h}h ${m}m ${s}s`;
+                };
+                tickCountdown();
+                setInterval(tickCountdown, 1000);
+            }
         }
     </script>
-
 </body>
 </html>

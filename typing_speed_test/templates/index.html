@@ -1,193 +1,323 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Improve your typing speed and accuracy with Typing Master - the ultimate typing practice platform">
-    <title>Typing Master - Improve Your Typing Speed</title>
+    <meta name="description" content="Distraction-free typing speed and accuracy studio with mechanical keystroke sounds.">
+    <title>TypingMaster | Speed &amp; Accuracy</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⌨️</text></svg>">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23141416'/><rect x='6' y='7' width='3' height='18' rx='1.5' fill='%23f59e0b'/><text x='20' y='21' text-anchor='middle' font-family='monospace' font-weight='700' font-size='13' fill='%23f4f4f5'>TM</text></svg>">
 </head>
+<body data-authenticated="{{ 'true' if session.get('user_id') else 'false' }}">
 
-<body>
+    <header class="site-header">
+        <div class="page-shell header-inner">
+            <a href="{{ url_for('home') }}" class="brand">
+                <span class="brand-bar" aria-hidden="true"></span>
+                <span class="brand-name">TypingMaster</span>
+            </a>
 
-    <!-- NAVBAR -->
-    <nav class="navbar" role="navigation" aria-label="Main navigation">
-        <div class="logo">
-            <span class="logo-icon">⌨</span>
-            <span class="logo-text">Typing Master</span>
+            <button type="button" class="mobile-toggle" id="mobile-toggle" aria-label="Toggle navigation" aria-expanded="false">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    <line x1="4" y1="7" x2="20" y2="7"></line>
+                    <line x1="4" y1="12" x2="20" y2="12"></line>
+                    <line x1="4" y1="17" x2="20" y2="17"></line>
+                </svg>
+            </button>
+
+            <nav class="nav-menu" id="nav-menu" aria-label="Primary navigation">
+                <a href="{{ url_for('home') }}" class="nav-item active">Practice</a>
+                <a href="{{ url_for('games') }}" class="nav-item">Games</a>
+                <a href="{{ url_for('leaderboard') }}" class="nav-item">Leaderboard</a>
+
+                <span class="nav-divider" aria-hidden="true"></span>
+
+                {% if session.get('user_id') %}
+                <a href="{{ url_for('profile') }}" class="nav-user-pill" title="Profile & security">
+                    <span class="nav-avatar">{{ session.get('username', 'U')[0]|upper }}</span>
+                    <span>{{ session.get('username') }}</span>
+                </a>
+                <a href="{{ url_for('logout') }}" class="nav-item">Sign Out</a>
+                {% else %}
+                <a href="{{ url_for('login') }}" class="nav-item">Sign In</a>
+                <a href="{{ url_for('register') }}" class="nav-cta">Create Account</a>
+                {% endif %}
+            </nav>
         </div>
+    </header>
 
-        <button class="mobile-menu-btn" aria-label="Toggle menu">
-            <span></span>
-            <span></span>
-            <span></span>
-        </button>
+    <main class="page-shell main-content">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                <div class="flash-stack" role="status">
+                    {% for category, message in messages %}
+                        <div class="flash-banner {{ category }}">
+                            <span>{{ message }}</span>
+                            <button type="button" class="flash-close" aria-label="Dismiss message" onclick="this.parentElement.remove()">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                                </svg>
+                            </button>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% endwith %}
 
-        <div class="nav-links">
-            <a href="/" class="nav-link active">
-                <span class="nav-icon">🏠</span>
-                <span class="nav-text">Home</span>
-            </a>
-            <a href="/profile" class="nav-link">
-                <span class="nav-icon">👤</span>
-                <span class="nav-text">Profile</span>
-            </a>
-            <a href="/leaderboard" class="nav-link">
-                <span class="nav-icon">🏆</span>
-                <span class="nav-text">Leaderboard</span>
-            </a>
-            <a href="/login" class="nav-link">
-                <span class="nav-icon">🔑</span>
-                <span class="nav-text">Login</span>
-            </a>
-            <a href="/logout" class="nav-link logout">
-                <span class="nav-icon">🚪</span>
-                <span class="nav-text">Logout</span>
-            </a>
-        </div>
-    </nav>
+        <div class="zen-studio">
+            <!-- Control Pill Bar -->
+            <section class="zen-controls-bar" aria-label="Test controls">
+                <div class="pill-group" id="duration-group" role="group" aria-label="Duration">
+                    <button type="button" class="pill-btn" data-duration="15">15s</button>
+                    <button type="button" class="pill-btn" data-duration="30">30s</button>
+                    <button type="button" class="pill-btn active" data-duration="60">60s</button>
+                    <button type="button" class="pill-btn" data-duration="120">120s</button>
+                    <form class="custom-time-form" id="custom-duration-form" title="Set custom seconds (5–600)">
+                        <input type="number" id="custom-duration-input" class="custom-time-input" min="5" max="600" placeholder="sec" aria-label="Custom duration in seconds">
+                        <button type="submit" class="custom-time-apply">Set</button>
+                    </form>
+                </div>
 
-    <!-- MAIN CONTAINER -->
-    <main class="container" role="main">
-        
-        <header class="header-section">
-            <h1 class="main-title">
-                <span class="title-icon">⌨️</span>
-                Typing Master
-            </h1>
-            <p class="subtitle">Master your typing skills with practice and precision</p>
-        </header>
+                <span class="pill-divider" aria-hidden="true"></span>
 
-        <!-- Username Input Section -->
-        <section class="user-section" aria-label="User information">
-            <div class="input-group">
-                <label for="username" class="sr-only">Your Name</label>
-                <input 
-                    type="text" 
-                    id="username" 
-                    placeholder="Enter Your Name" 
+                <div class="pill-group" id="mode-group" role="group" aria-label="Prompt category">
+                    <button type="button" class="pill-btn active" data-mode="standard">Words</button>
+                    <button type="button" class="pill-btn" data-mode="quotes">Quotes</button>
+                    <button type="button" class="pill-btn" data-mode="code">Code</button>
+                    <button type="button" class="pill-btn" data-mode="technical">Tech</button>
+                </div>
+
+                <span class="pill-divider" aria-hidden="true"></span>
+
+                <div class="pill-group">
+                    <button type="button" class="pill-btn sound-btn" id="sound-toggle-btn" title="Cycle keystroke sound profile">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                        </svg>
+                        <span id="sound-label">Sound: Mech</span>
+                    </button>
+
+                    <button type="button" class="pill-btn active" id="kb-toggle-btn" title="Show or hide keycap visualizer">
+                        <span>Keys</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- Inline Horizontal Telemetry Strip -->
+            <section class="zen-telemetry" aria-label="Live typing telemetry">
+                <div class="tele-item">
+                    <strong class="tele-val is-amber tabular" id="wpm-value">0</strong>
+                    <span class="tele-label">WPM</span>
+                </div>
+                <span class="tele-sep" aria-hidden="true"></span>
+                <div class="tele-item">
+                    <strong class="tele-val tabular" id="accuracy-value">100%</strong>
+                    <span class="tele-label">Accuracy</span>
+                </div>
+                <span class="tele-sep" aria-hidden="true"></span>
+                <div class="tele-item">
+                    <strong class="tele-val tabular" id="timer-value">60s</strong>
+                    <span class="tele-label">Left</span>
+                </div>
+                <span class="tele-sep" aria-hidden="true"></span>
+                <div class="tele-item">
+                    <strong class="tele-val is-danger tabular" id="errors-value">0</strong>
+                    <span class="tele-label">Errors</span>
+                </div>
+            </section>
+
+            <!-- Thin Progress Hairline -->
+            <div class="zen-progress" aria-hidden="true">
+                <div class="zen-progress-fill" id="progress-fill"></div>
+            </div>
+
+            <!-- Centered Zen Typing Canvas -->
+            <section class="typing-stage" id="typing-stage" tabindex="0" aria-label="Typing area">
+                <input
+                    type="text"
+                    id="typing-input"
+                    class="sr-input"
                     autocomplete="off"
-                    maxlength="20"
-                    aria-describedby="nameError">
-                <button 
-                    type="button" 
-                    onclick="saveName()"
-                    class="btn btn-primary"
-                    id="startBtn">
-                    <span class="btn-icon">✅</span>
-                    <span class="btn-text">Start Practice</span>
-                </button>
-            </div>
-            <p id="nameError" class="error-message" role="alert" aria-live="polite"></p>
-        </section>
-
-        <!-- Difficulty Selection -->
-        <section class="difficulty-section" aria-label="Difficulty selection">
-            <h2 class="section-title">Select Difficulty</h2>
-            <div class="difficulty-buttons">
-                <button class="btn btn-difficulty active" data-level="easy">
-                    🌱 Easy
-                </button>
-                <button class="btn btn-difficulty" data-level="medium">
-                    🌿 Medium
-                </button>
-                <button class="btn btn-difficulty" data-level="hard">
-                    🌳 Hard
-                </button>
-            </div>
-        </section>
-
-        <!-- Text Display Box -->
-        <section class="typing-section" aria-label="Typing practice area">
-            <div id="textBox" class="text-box" role="region" aria-label="Text to type">
-                <p class="loading-text">Loading text...</p>
-            </div>
-
-            <!-- Typing Input Area -->
-            <div class="input-area">
-                <label for="typingInput" class="sr-only">Typing area</label>
-                <textarea 
-                    id="typingInput" 
-                    rows="6" 
-                    placeholder="Start typing here when you're ready..."
-                    autocomplete="off"
+                    autocapitalize="off"
+                    autocorrect="off"
                     spellcheck="false"
-                    disabled
-                    aria-describedby="typingHelp"></textarea>
-                <p id="typingHelp" class="help-text">Type the text above as accurately and quickly as possible</p>
-            </div>
-        </section>
+                    aria-label="Type the displayed text"
+                >
 
-        <!-- Statistics Panel -->
-        <section class="stats-section" aria-label="Typing statistics">
-            <div class="stats-grid">
-                <div class="stat-card">
-                    <div class="stat-icon">⏱</div>
-                    <div class="stat-content">
-                        <h3 class="stat-label">Time Left</h3>
-                        <p class="stat-value"><span id="timer">60</span><span class="stat-unit">s</span></p>
+                <div class="stage-meta-row">
+                    <div class="stage-status">
+                        <span class="status-dot" aria-hidden="true"></span>
+                        <span id="stage-status-text">ready</span>
+                    </div>
+                    <span class="focus-hint" id="focus-hint">click here or start typing to begin</span>
+                </div>
+
+                <div class="text-display" id="text-display" aria-live="off"></div>
+
+                <div class="stage-footer">
+                    <div class="shortcut-hints">
+                        <span><kbd>Esc</kbd> restart</span>
+                        <span><kbd>Backspace</kbd> undo</span>
+                    </div>
+
+                    <button type="button" class="btn btn-secondary" id="restart-btn">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+                            <path d="M3 3v5h5"></path>
+                        </svg>
+                        <span>New Prompt</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- Interactive QWERTY Keycap Visualizer -->
+            <section class="keyboard-wrap" id="keyboard-wrap" aria-hidden="true">
+                <div class="kb-row">
+                    <span class="kb-key" data-key="q">Q</span>
+                    <span class="kb-key" data-key="w">W</span>
+                    <span class="kb-key" data-key="e">E</span>
+                    <span class="kb-key" data-key="r">R</span>
+                    <span class="kb-key" data-key="t">T</span>
+                    <span class="kb-key" data-key="y">Y</span>
+                    <span class="kb-key" data-key="u">U</span>
+                    <span class="kb-key" data-key="i">I</span>
+                    <span class="kb-key" data-key="o">O</span>
+                    <span class="kb-key" data-key="p">P</span>
+                </div>
+                <div class="kb-row">
+                    <span class="kb-key" data-key="a">A</span>
+                    <span class="kb-key" data-key="s">S</span>
+                    <span class="kb-key" data-key="d">D</span>
+                    <span class="kb-key" data-key="f">F</span>
+                    <span class="kb-key" data-key="g">G</span>
+                    <span class="kb-key" data-key="h">H</span>
+                    <span class="kb-key" data-key="j">J</span>
+                    <span class="kb-key" data-key="k">K</span>
+                    <span class="kb-key" data-key="l">L</span>
+                    <span class="kb-key" data-key=";">;</span>
+                </div>
+                <div class="kb-row">
+                    <span class="kb-key" data-key="z">Z</span>
+                    <span class="kb-key" data-key="x">X</span>
+                    <span class="kb-key" data-key="c">C</span>
+                    <span class="kb-key" data-key="v">V</span>
+                    <span class="kb-key" data-key="b">B</span>
+                    <span class="kb-key" data-key="n">N</span>
+                    <span class="kb-key" data-key="m">M</span>
+                    <span class="kb-key" data-key=",">,</span>
+                    <span class="kb-key" data-key=".">.</span>
+                    <span class="kb-key" data-key="/">/</span>
+                </div>
+                <div class="kb-row">
+                    <span class="kb-key kb-space" data-key=" ">SPACE</span>
+                </div>
+            </section>
+
+            <!-- Session Complete Summary -->
+            <section class="result-panel" id="result-panel" hidden aria-live="polite">
+                <div class="result-header">
+                    <div>
+                        <span class="result-tag">Session Complete</span>
+                        <h2>Performance Breakdown</h2>
+                    </div>
+                    <div class="result-badges">
+                        <span class="save-status" id="save-status">ready</span>
+                        <span class="best-badge tabular" id="best-badge">best: 0 WPM</span>
                     </div>
                 </div>
 
-                <div class="stat-card">
-                    <div class="stat-icon">⚡</div>
-                    <div class="stat-content">
-                        <h3 class="stat-label">WPM</h3>
-                        <p class="stat-value"><span id="wpm">0</span></p>
+                <div class="result-stats">
+                    <div class="result-stat">
+                        <span>Net Speed</span>
+                        <strong class="tabular" id="final-wpm">0 WPM</strong>
+                    </div>
+                    <div class="result-stat">
+                        <span>Accuracy</span>
+                        <strong class="tabular" id="final-accuracy">100%</strong>
+                    </div>
+                    <div class="result-stat">
+                        <span>Characters</span>
+                        <strong class="tabular" id="final-chars">0 / 0</strong>
+                    </div>
+                    <div class="result-stat">
+                        <span>Mistakes</span>
+                        <strong class="tabular" id="final-errors">0</strong>
                     </div>
                 </div>
 
-                <div class="stat-card">
-                    <div class="stat-icon">🎯</div>
-                    <div class="stat-content">
-                        <h3 class="stat-label">Accuracy</h3>
-                        <p class="stat-value"><span id="accuracy">100</span><span class="stat-unit">%</span></p>
+                <div class="result-actions">
+                    <p class="result-feedback" id="result-feedback"></p>
+                    <div class="result-action-buttons">
+                        {% if not session.get('user_id') %}
+                        <a href="{{ url_for('login') }}" class="btn btn-secondary">Sign In to Save</a>
+                        {% else %}
+                        <button type="button" class="btn btn-secondary" id="retry-save-btn" hidden>Retry Save</button>
+                        {% endif %}
+                        <button type="button" class="btn btn-primary" id="result-restart-btn">Run Another Test</button>
                     </div>
                 </div>
+            </section>
 
-                <div class="stat-card">
-                    <div class="stat-icon">❌</div>
-                    <div class="stat-content">
-                        <h3 class="stat-label">Mistakes</h3>
-                        <p class="stat-value"><span id="mistakes">0</span></p>
+            <!-- Compact Standings Preview (shown when DB returns players) -->
+            {% if data %}
+            <section class="standings-section" aria-label="Top standings">
+                <div class="zen-card">
+                    <div class="section-card-header">
+                        <div>
+                            <h2 class="section-card-title">Top Typists</h2>
+                            <p class="section-card-sub">Highest verified net WPM</p>
+                        </div>
+                        <a href="{{ url_for('leaderboard') }}" class="link-amber">Full Leaderboard &rarr;</a>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Rank</th>
+                                    <th>Player</th>
+                                    <th>Best WPM</th>
+                                    <th>Accuracy</th>
+                                    <th>Tests</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in data[:5] %}
+                                <tr class="{{ 'is-current-user' if session.get('username') == row[0] else '' }}">
+                                    <td><span class="rank-badge {{ 'rank-1' if loop.index == 1 else '' }}">#{{ loop.index }}</span></td>
+                                    <td>
+                                        <div class="player-cell">
+                                            <span class="player-avatar">{{ row[0][0]|upper }}</span>
+                                            <span class="player-name">{{ row[0] }}</span>
+                                            {% if session.get('username') == row[0] %}<span class="you-tag">you</span>{% endif %}
+                                        </div>
+                                    </td>
+                                    <td class="wpm-cell tabular">{{ row[1] }} WPM</td>
+                                    <td class="tabular">{{ "%.1f"|format(row[2]|float) }}%</td>
+                                    <td class="tabular">{{ row[3] }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
                     </div>
                 </div>
-            </div>
-        </section>
-
-        <!-- Result Display -->
-        <section id="result" class="result-section" aria-label="Test results" aria-live="polite">
-            <div class="result-box">
-                <div class="result-icon">🎯</div>
-                <h2 class="result-title">Ready to Practice?</h2>
-                <p class="result-message">Enter your name and click Start Practice to begin</p>
-            </div>
-        </section>
-
-        <!-- Action Buttons -->
-        <section class="action-section" aria-label="Actions">
-            <div class="buttons">
-                <button onclick="restartTest()" class="btn btn-secondary">
-                    <span class="btn-icon">🔄</span>
-                    <span class="btn-text">Restart Test</span>
-                </button>
-                <button onclick="saveResult()" class="btn btn-success" id="saveBtn" disabled>
-                    <span class="btn-icon">💾</span>
-                    <span class="btn-text">Save Result</span>
-                </button>
-            </div>
-        </section>
-
+            </section>
+            {% endif %}
+        </div>
     </main>
 
-    <!-- Footer -->
-    <footer class="footer" role="contentinfo">
-        <p>&copy; 2024 Typing Master. All rights reserved.</p>
+    <footer class="site-footer">
+        <div class="page-shell footer-inner">
+            <span>TypingMaster</span>
+            <span><kbd>Esc</kbd> reset prompt · toggle sound anytime</span>
+        </div>
     </footer>
 
     <script src="{{ url_for('static', filename='script.js') }}"></script>
-
 </body>
 </html>

@@ -1,650 +1,794 @@
-"""
-Typing Master - Flask Application
-A comprehensive typing practice platform with user management
-"""
-
-from flask import (
-    Flask, render_template, request, redirect,
-    url_for, session, flash, jsonify
-)
-from functools import wraps
-from datetime import datetime
+from flask import Flask, render_template, request, redirect, url_for, session, flash
+from datetime import datetime, timedelta, timezone
 import mysql.connector
 from mysql.connector import Error
-import os
+from werkzeug.security import generate_password_hash, check_password_hash
+from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 import hashlib
+import os
+import re
 import secrets
 
-# ============================================
-# App Configuration
-# ============================================
+def _load_env_file():
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    for candidate in (os.path.join(base_dir, ".env"), os.path.join(base_dir, "..", ".env")):
+        if os.path.isfile(candidate):
+            with open(candidate, "r", encoding="utf-8") as env_file:
+                for raw_line in env_file:
+                    line = raw_line.strip()
+                    if not line or line.startswith("#") or "=" not in line:
+                        continue
+                    key, val = line.split("=", 1)
+                    os.environ.setdefault(key.strip(), val.strip().strip('"').strip("'"))
+
+
+_load_env_file()
 
 app = Flask(__name__)
-app.secret_key = os.environ.get('SECRET_KEY', secrets.token_hex(32))
-app.config['SESSION_COOKIE_SECURE'] = True
-app.config['SESSION_COOKIE_HTTPONLY'] = True
-app.config['PERMANENT_SESSION_LIFETIME'] = 3600  # 1 hour
+app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
-# Database Configuration
+app.config["SESSION_COOKIE_SECURE"] = False
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=7)
+
 DB_CONFIG = {
-    "host": os.environ.get('DB_HOST', 'localhost'),
-    "user": os.environ.get('DB_USER', 'root'),
-    "password": os.environ.get('DB_PASSWORD', 'b1VsgjSL81'),
-    "database": os.environ.get('DB_NAME', 'typing_test'),
-    "pool_name": "typing_pool",
-    "pool_size": 5
+    "host": os.environ.get("DB_HOST", "localhost"),
+    "user": os.environ.get("DB_USER", "root"),
+    "password": os.environ.get("DB_PASSWORD", ""),
+    "database": os.environ.get("DB_NAME", "typing_test")
 }
 
 
-# ============================================
-# Database Connection
-# ============================================
-
 def get_db_connection():
-    """Create and return a database connection"""
     try:
-        connection = mysql.connector.connect(**DB_CONFIG)
-        return connection
+        return mysql.connector.connect(**DB_CONFIG)
     except Error as err:
         print(f"Database Connection Error: {err}")
         return None
 
 
-def close_db_connection(connection, cursor=None):
-    """Safely close database connection and cursor"""
-    try:
-        if cursor:
-            cursor.close()
-        if connection and connection.is_connected():
-            connection.close()
-    except Error as err:
-        print(f"Error closing connection: {err}")
+def verify_password(stored_password, candidate_password):
+    """Verify both Werkzeug-hashed passwords and legacy plaintext passwords."""
+    if not stored_password:
+        return False, False
+    if stored_password.startswith(("scrypt:", "pbkdf2:")):
+        return check_password_hash(stored_password, candidate_password), False
+    is_match = stored_password == candidate_password
+    return is_match, is_match
 
 
-# ============================================
-# Authentication Decorator
-# ============================================
-
-def login_required(f):
-    """Decorator to require login for routes"""
-    @wraps(f)
-    def decorated_function(*args, **kwargs):
-        if 'user_id' not in session:
-            flash('Please login to access this page.', 'warning')
-            return redirect(url_for('login'))
-        return f(*args, **kwargs)
-    return decorated_function
+def get_reset_serializer():
+    return URLSafeTimedSerializer(app.secret_key, salt="typing-master-password-reset")
 
 
-# ============================================
-# Password Hashing
-# ============================================
-
-def hash_password(password):
-    """Hash password using SHA-256"""
-    return hashlib.sha256(password.encode()).hexdigest()
+def password_fingerprint(stored_password):
+    """Return a short hash prefix that changes whenever the stored password changes."""
+    return hashlib.sha256((stored_password or "").encode("utf-8")).hexdigest()[:16]
 
 
-# ============================================
-# Home Page
-# ============================================
+WEEKLY_RESET_DAYS = 7
+
+
+def ensure_weekly_leaderboard_reset(cursor, conn):
+    """Ensure leaderboard resets automatically every 7 days and return cycle countdown info."""
+    now = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS leaderboard_meta (
+            id INT PRIMARY KEY,
+            last_reset_at DATETIME NOT NULL
+        )
+    """)
+
+    cursor.execute("SELECT last_reset_at FROM leaderboard_meta WHERE id = 1")
+    row = cursor.fetchone()
+
+    if not row:
+        last_reset = now
+        cursor.execute(
+            "INSERT INTO leaderboard_meta (id, last_reset_at) VALUES (1, %s)",
+            (last_reset,)
+        )
+        conn.commit()
+    else:
+        last_reset = row[0]
+        if now >= last_reset + timedelta(days=WEEKLY_RESET_DAYS):
+            cursor.execute("""
+                UPDATE leaderboard
+                SET best_wpm = 0, avg_accuracy = 0, tests_completed = 0
+            """)
+            last_reset = now
+            cursor.execute(
+                "UPDATE leaderboard_meta SET last_reset_at = %s WHERE id = 1",
+                (last_reset,)
+            )
+            conn.commit()
+
+    next_reset = last_reset + timedelta(days=WEEKLY_RESET_DAYS)
+    remaining = max(timedelta(0), next_reset - now)
+    total_secs = int(remaining.total_seconds())
+    days_left = total_secs // 86400
+    hours_left = (total_secs % 86400) // 3600
+    minutes_left = (total_secs % 3600) // 60
+
+    return {
+        "next_reset_iso": next_reset.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "days_left": days_left,
+        "hours_left": hours_left,
+        "minutes_left": minutes_left,
+    }
+
 
 @app.route("/")
 def home():
-    """Display home page with leaderboard"""
     conn = get_db_connection()
+
     if conn is None:
-        flash('Database connection failed. Please try again later.', 'error')
-        return render_template("index.html", data=[])
+        return render_template("index.html", data=[], goals=[], db_offline=True)
+
+    cursor = None
 
     try:
         cursor = conn.cursor()
+        ensure_weekly_leaderboard_reset(cursor, conn)
 
-        # Get top 10 leaderboard
         cursor.execute("""
-            SELECT 
-                users.username, 
+            SELECT
+                users.username,
                 leaderboard.best_wpm,
-                leaderboard.avg_wpm,
-                leaderboard.tests_completed,
-                leaderboard.last_played
+                leaderboard.avg_accuracy,
+                leaderboard.tests_completed
             FROM leaderboard
             JOIN users ON users.id = leaderboard.user_id
+            WHERE leaderboard.tests_completed > 0
             ORDER BY leaderboard.best_wpm DESC
             LIMIT 10
         """)
-
         data = cursor.fetchall()
-
-        # Get total stats
-        cursor.execute("SELECT COUNT(*) FROM users")
-        total_users = cursor.fetchone()[0]
-
-        cursor.execute("SELECT COUNT(*) FROM typing_history")
-        total_tests = cursor.fetchone()[0]
-
-        close_db_connection(conn, cursor)
-
-        return render_template(
-            "index.html",
-            data=data,
-            total_users=total_users,
-            total_tests=total_tests
-        )
+        return render_template("index.html", data=data, goals=[], db_offline=False)
 
     except Error as err:
-        print(f"Database Error: {err}")
-        close_db_connection(conn, cursor)
-        flash('An error occurred. Please try again.', 'error')
-        return render_template("index.html", data=[])
+        print(f"Home Error: {err}")
+        flash("Could not load leaderboard standings.", "error")
+        return render_template("index.html", data=[], goals=[], db_offline=False)
+
+    finally:
+        if cursor:
+            cursor.close()
+        conn.close()
 
 
-# ============================================
-# Login Page
-# ============================================
+@app.route("/games")
+def games():
+    return render_template("games.html")
+
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
-    """Handle user login"""
-    if request.method == "POST":
-        username = request.form.get("username", "").strip()
-        password = request.form.get("password", "")
+    if session.get("user_id"):
+        return redirect(url_for("home"))
 
-        # Validate input
-        if not username or not password:
-            flash('Please enter both username and password.', 'error')
+    if request.method == "POST":
+        identifier = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+        remember = bool(request.form.get("remember"))
+
+        if not identifier or not password:
+            flash("Please enter your username and password.", "error")
             return render_template("login.html")
 
         conn = get_db_connection()
         if conn is None:
-            flash('Database connection failed. Please try again later.', 'error')
+            flash("Database connection failed. Please ensure MySQL is running.", "error")
             return render_template("login.html")
 
+        cursor = None
         try:
-            cursor = conn.cursor(dictionary=True)
-
-            # Check user credentials
+            cursor = conn.cursor()
             cursor.execute(
-                """
-                SELECT id, username, email, password 
-                FROM users 
-                WHERE username = %s
-                """,
-                (username,)
+                "SELECT id, username, password FROM users WHERE username = %s OR email = %s LIMIT 1",
+                (identifier, identifier.lower())
             )
-
             user = cursor.fetchone()
 
-            if user and user['password'] == hash_password(password):
-                # Set session
-                session['user_id'] = user['id']
-                session['username'] = user['username']
-                session['email'] = user['email']
-                session.permanent = True
-
-                flash(f'Welcome back, {username}!', 'success')
-                close_db_connection(conn, cursor)
-                return redirect(url_for('home'))
-            else:
-                flash('Invalid username or password.', 'error')
-                close_db_connection(conn, cursor)
+            if not user:
+                flash("Invalid username or password.", "error")
                 return render_template("login.html")
+
+            is_valid, needs_upgrade = verify_password(user[2], password)
+            if not is_valid:
+                flash("Invalid username or password.", "error")
+                return render_template("login.html")
+
+            # Transparently upgrade legacy plaintext password to secure hash
+            if needs_upgrade:
+                try:
+                    cursor.execute(
+                        "UPDATE users SET password = %s WHERE id = %s",
+                        (generate_password_hash(password), user[0])
+                    )
+                    conn.commit()
+                except Error:
+                    conn.rollback()
+
+            session["user_id"] = user[0]
+            session["username"] = user[1]
+            session.permanent = remember
+
+            flash(f"Welcome back, {user[1]}!", "success")
+            return redirect(url_for("home"))
 
         except Error as err:
             print(f"Login Error: {err}")
-            flash('An error occurred. Please try again.', 'error')
-            close_db_connection(conn, cursor)
+            flash("An error occurred during sign in.", "error")
             return render_template("login.html")
+
+        finally:
+            if cursor:
+                cursor.close()
+            conn.close()
 
     return render_template("login.html")
 
 
-# ============================================
-# Register Page
-# ============================================
-
 @app.route("/register", methods=["GET", "POST"])
 def register():
-    """Handle user registration"""
+    if session.get("user_id"):
+        return redirect(url_for("home"))
+
     if request.method == "POST":
         username = request.form.get("username", "").strip()
-        email = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
-        confirm_password = request.form.get("confirm_password", "")
 
-        # Validate input
-        errors = []
+        if not username or not password:
+            flash("Username and password are required.", "error")
+            return render_template("register.html")
 
-        if not username:
-            errors.append('Username is required.')
-        elif len(username) < 3:
-            errors.append('Username must be at least 3 characters.')
-        elif len(username) > 20:
-            errors.append('Username must be less than 20 characters.')
+        if len(username) < 3 or len(username) > 20:
+            flash("Username must be between 3 and 20 characters.", "error")
+            return render_template("register.html")
 
-        if not email:
-            errors.append('Email is required.')
-        elif '@' not in email or '.' not in email:
-            errors.append('Please enter a valid email address.')
-
-        if not password:
-            errors.append('Password is required.')
-        elif len(password) < 6:
-            errors.append('Password must be at least 6 characters.')
-
-        if password != confirm_password:
-            errors.append('Passwords do not match.')
-
-        if errors:
-            for error in errors:
-                flash(error, 'error')
+        if len(password) < 6:
+            flash("Password must be at least 6 characters.", "error")
             return render_template("register.html")
 
         conn = get_db_connection()
         if conn is None:
-            flash('Database connection failed. Please try again later.', 'error')
+            flash("Database connection failed. Please ensure MySQL is running.", "error")
             return render_template("register.html")
 
+        cursor = None
         try:
             cursor = conn.cursor()
 
-            # Check if username exists
-            cursor.execute(
-                "SELECT id FROM users WHERE username = %s",
-                (username,)
-            )
+            cursor.execute("SELECT id FROM users WHERE username = %s", (username,))
             if cursor.fetchone():
-                flash('Username already exists. Please choose another.', 'error')
-                close_db_connection(conn, cursor)
+                flash("Username already exists.", "error")
                 return render_template("register.html")
 
-            # Check if email exists
-            cursor.execute(
-                "SELECT id FROM users WHERE email = %s",
-                (email,)
-            )
+            # Generate a unique internal email value so existing MySQL UNIQUE/NOT NULL schemas never block registration
+            internal_email = f"{username.lower()}@users.typingmaster"
+            cursor.execute("SELECT id FROM users WHERE email = %s", (internal_email,))
             if cursor.fetchone():
-                flash('Email already registered. Please use another email.', 'error')
-                close_db_connection(conn, cursor)
-                return render_template("register.html")
+                internal_email = f"{username.lower()}.{secrets.token_hex(3)}@users.typingmaster"
 
-            # Hash password
-            hashed_password = hash_password(password)
-
-            # Insert user
+            hashed_password = generate_password_hash(password)
             cursor.execute(
-                """
-                INSERT INTO users (username, email, password)
-                VALUES (%s, %s, %s)
-                """,
-                (username, email, hashed_password)
+                "INSERT INTO users (username, email, password) VALUES (%s, %s, %s)",
+                (username, internal_email, hashed_password)
             )
-
             conn.commit()
+
             user_id = cursor.lastrowid
-
-            # Create leaderboard entry
-            cursor.execute(
-                """
-                INSERT INTO leaderboard (user_id, best_wpm, avg_wpm, tests_completed)
+            cursor.execute("""
+                INSERT INTO leaderboard
+                    (user_id, best_wpm, avg_accuracy, tests_completed)
                 VALUES (%s, 0, 0, 0)
-                """,
-                (user_id,)
-            )
-
+            """, (user_id,))
             conn.commit()
 
-            flash('Account created successfully! Please login.', 'success')
-            close_db_connection(conn, cursor)
-            return redirect(url_for('login'))
+            session["user_id"] = user_id
+            session["username"] = username
+            session.permanent = True
+
+            flash(f"Account created! Welcome to TypingMaster, {username}.", "success")
+            return redirect(url_for("home"))
 
         except Error as err:
+            conn.rollback()
             print(f"Registration Error: {err}")
-            flash('An error occurred during registration. Please try again.', 'error')
-            close_db_connection(conn, cursor)
+            flash("An error occurred during registration.", "error")
             return render_template("register.html")
+
+        finally:
+            if cursor:
+                cursor.close()
+            conn.close()
 
     return render_template("register.html")
 
 
-# ============================================
-# Profile Page
-# ============================================
+@app.route("/auth/email", methods=["GET", "POST"])
+def email_continue():
+    if session.get("user_id"):
+        return redirect(url_for("home"))
 
-@app.route("/profile")
-@login_required
-def profile():
-    """Display user profile with statistics"""
-    conn = get_db_connection()
-    if conn is None:
-        flash('Database connection failed.', 'error')
-        return redirect(url_for('home'))
+    if request.method == "GET":
+        accounts = []
+        conn = get_db_connection()
+        if conn is not None:
+            cursor = None
+            try:
+                cursor = conn.cursor()
+                cursor.execute("""
+                    SELECT id, username, email
+                    FROM users
+                    WHERE email IS NOT NULL
+                      AND email != ''
+                      AND email NOT LIKE '%@users.typingmaster'
+                    ORDER BY id DESC
+                    LIMIT 8
+                """)
+                accounts = cursor.fetchall()
+            except Error as err:
+                print(f"Email Accounts Error: {err}")
+            finally:
+                if cursor:
+                    cursor.close()
+                conn.close()
+        return render_template("email_connect.html", accounts=accounts)
 
-    try:
-        cursor = conn.cursor(dictionary=True)
-
-        # Get user stats
-        cursor.execute(
-            """
-            SELECT 
-                users.username,
-                users.email,
-                leaderboard.best_wpm,
-                leaderboard.avg_wpm,
-                leaderboard.tests_completed,
-                leaderboard.last_played
-            FROM users
-            JOIN leaderboard ON users.id = leaderboard.user_id
-            WHERE users.id = %s
-            """,
-            (session['user_id'],)
-        )
-
-        user = cursor.fetchone()
-
-        # Get recent test history
-        cursor.execute(
-            """
-            SELECT wpm, accuracy, mistakes, created_at
-            FROM typing_history
-            WHERE user_id = %s
-            ORDER BY created_at DESC
-            LIMIT 10
-            """,
-            (session['user_id'],)
-        )
-
-        recent_tests = cursor.fetchall()
-
-        # Calculate XP and level
-        tests_completed = user['tests_completed'] if user else 0
-        xp = tests_completed * 10
-        xp_next = ((tests_completed // 10) + 1) * 100
-        level = (tests_completed // 10) + 1
-
-        # Determine level title
-        if level >= 10:
-            level_title = "Typing Master"
-        elif level >= 7:
-            level_title = "Expert"
-        elif level >= 5:
-            level_title = "Advanced"
-        elif level >= 3:
-            level_title = "Intermediate"
-        else:
-            level_title = "Beginner"
-
-        close_db_connection(conn, cursor)
-
-        return render_template(
-            "profile.html",
-            username=user['username'] if user else session['username'],
-            email=user['email'] if user else '',
-            best_wpm=user['best_wpm'] if user else 0,
-            avg_wpm=user['avg_wpm'] if user else 0,
-            tests_completed=tests_completed,
-            recent_tests=recent_tests,
-            xp=xp,
-            xp_next=xp_next,
-            level=level,
-            level_title=level_title,
-            xp_percent=(xp % 100)
-        )
-
-    except Error as err:
-        print(f"Profile Error: {err}")
-        flash('An error occurred loading your profile.', 'error')
-        close_db_connection(conn, cursor)
-        return redirect(url_for('home'))
-
-
-# ============================================
-# Update Profile
-# ============================================
-
-@app.route("/update_profile", methods=["POST"])
-@login_required
-def update_profile():
-    """Update user profile"""
-    username = request.form.get("username", "").strip()
+    account_id = request.form.get("account_id", "").strip()
     email = request.form.get("email", "").strip().lower()
 
     conn = get_db_connection()
     if conn is None:
-        return jsonify({"success": False, "message": "Database connection failed"})
+        flash("Database connection failed. Please ensure MySQL is running.", "error")
+        return redirect(url_for("email_continue"))
 
+    cursor = None
     try:
         cursor = conn.cursor()
 
-        # Check if username is taken by another user
-        cursor.execute(
-            "SELECT id FROM users WHERE username = %s AND id != %s",
-            (username, session['user_id'])
-        )
-        if cursor.fetchone():
-            close_db_connection(conn, cursor)
-            return jsonify({"success": False, "message": "Username already taken"})
+        # 1-click sign-in from the account chooser
+        if account_id:
+            cursor.execute(
+                "SELECT id, username, email FROM users WHERE id = %s LIMIT 1",
+                (account_id,)
+            )
+            chosen = cursor.fetchone()
+            if chosen:
+                session["user_id"] = chosen[0]
+                session["username"] = chosen[1]
+                session.permanent = True
+                flash(f"Signed in as {chosen[1]}.", "success")
+                return redirect(url_for("home"))
+            flash("Selected account was not found.", "error")
+            return redirect(url_for("email_continue"))
 
-        # Check if email is taken by another user
-        cursor.execute(
-            "SELECT id FROM users WHERE email = %s AND id != %s",
-            (email, session['user_id'])
-        )
-        if cursor.fetchone():
-            close_db_connection(conn, cursor)
-            return jsonify({"success": False, "message": "Email already registered"})
+        if not email or "@" not in email or "." not in email.split("@")[-1]:
+            flash("Please select an account or enter a valid email.", "error")
+            return redirect(url_for("email_continue"))
 
-        # Update user
         cursor.execute(
-            """
-            UPDATE users 
-            SET username = %s, email = %s
-            WHERE id = %s
-            """,
-            (username, email, session['user_id'])
+            "SELECT id, username FROM users WHERE email = %s LIMIT 1",
+            (email,)
         )
+        existing = cursor.fetchone()
 
+        if existing:
+            session["user_id"] = existing[0]
+            session["username"] = existing[1]
+            session.permanent = True
+            flash(f"Signed in with {email}. Welcome back, {existing[1]}!", "success")
+            return redirect(url_for("home"))
+
+        # Create a new account automatically from the email handle
+        raw_base = re.sub(r"[^a-zA-Z0-9_]", "", email.split("@")[0]) or "player"
+        base = raw_base[:15]
+        if len(base) < 3:
+            base = (base + "player")[:6]
+
+        candidate = base
+        cursor.execute("SELECT id FROM users WHERE username = %s", (candidate,))
+        while cursor.fetchone():
+            candidate = f"{base[:14]}_{secrets.token_hex(2)}"
+            cursor.execute("SELECT id FROM users WHERE username = %s", (candidate,))
+
+        generated_pw = generate_password_hash(secrets.token_urlsafe(24))
+        cursor.execute(
+            "INSERT INTO users (username, email, password) VALUES (%s, %s, %s)",
+            (candidate, email, generated_pw)
+        )
         conn.commit()
 
-        # Update session
-        session['username'] = username
-        session['email'] = email
+        user_id = cursor.lastrowid
+        cursor.execute("""
+            INSERT INTO leaderboard
+                (user_id, best_wpm, avg_accuracy, tests_completed)
+            VALUES (%s, 0, 0, 0)
+        """, (user_id,))
+        conn.commit()
 
-        close_db_connection(conn, cursor)
-        return jsonify({"success": True, "message": "Profile updated successfully"})
+        session["user_id"] = user_id
+        session["username"] = candidate
+        session.permanent = True
+
+        flash(f"Connected with {email}! Signed in as {candidate}.", "success")
+        return redirect(url_for("home"))
 
     except Error as err:
-        print(f"Update Profile Error: {err}")
-        close_db_connection(conn, cursor)
-        return jsonify({"success": False, "message": "An error occurred"})
+        conn.rollback()
+        print(f"Email Continue Error: {err}")
+        flash("Could not connect right now.", "error")
+        return redirect(url_for("email_continue"))
+
+    finally:
+        if cursor:
+            cursor.close()
+        conn.close()
 
 
-# ============================================
-# Save Score
-# ============================================
+@app.route("/forgot-password", methods=["GET", "POST"])
+def forgot_password():
+    reset_link = None
 
-@app.route("/save_score", methods=["POST"])
-def save_score():
-    """Save typing test score"""
-    username = request.form.get("username", "").strip()
-    wpm = int(request.form.get("wpm", 0))
-    accuracy = int(request.form.get("accuracy", 100))
-    mistakes = int(request.form.get("mistakes", 0))
-    difficulty = request.form.get("difficulty", "medium")
+    if request.method == "POST":
+        identifier = request.form.get("identifier", "").strip()
 
-    if not username:
-        return "Error: Username required", 400
+        if not identifier:
+            flash("Please enter your username.", "error")
+            return render_template("forgot_password.html", reset_link=None)
+
+        conn = get_db_connection()
+        if conn is None:
+            flash("Database connection failed. Please ensure MySQL is running.", "error")
+            return render_template("forgot_password.html", reset_link=None)
+
+        cursor = None
+        try:
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT id, username, password FROM users WHERE email = %s OR username = %s LIMIT 1",
+                (identifier.lower(), identifier)
+            )
+            user = cursor.fetchone()
+
+            if user:
+                serializer = get_reset_serializer()
+                token = serializer.dumps({
+                    "uid": user[0],
+                    "fp": password_fingerprint(user[2])
+                })
+                reset_link = url_for("reset_password", token=token)
+                flash("Password reset link generated below (valid for 30 minutes).", "success")
+            else:
+                flash("If an account matches that username, a reset link has been prepared.", "info")
+
+            return render_template("forgot_password.html", reset_link=reset_link)
+
+        except Error as err:
+            print(f"Forgot Password Error: {err}")
+            flash("Could not process password reset request.", "error")
+            return render_template("forgot_password.html", reset_link=None)
+
+        finally:
+            if cursor:
+                cursor.close()
+            conn.close()
+
+    return render_template("forgot_password.html", reset_link=None)
+
+
+@app.route("/reset-password/<token>", methods=["GET", "POST"])
+def reset_password(token):
+    serializer = get_reset_serializer()
+    try:
+        payload = serializer.loads(token, max_age=1800)
+    except SignatureExpired:
+        flash("This password reset link has expired. Please request a new one.", "error")
+        return redirect(url_for("forgot_password"))
+    except BadSignature:
+        flash("Invalid password reset link.", "error")
+        return redirect(url_for("forgot_password"))
+
+    user_id = payload.get("uid")
+    token_fp = payload.get("fp")
 
     conn = get_db_connection()
     if conn is None:
-        return "Database Connection Failed", 500
+        flash("Database connection failed. Please ensure MySQL is running.", "error")
+        return redirect(url_for("login"))
 
+    cursor = None
     try:
         cursor = conn.cursor()
-
-        # Get user ID
-        cursor.execute(
-            "SELECT id FROM users WHERE username = %s",
-            (username,)
-        )
-
+        cursor.execute("SELECT id, username, password FROM users WHERE id = %s", (user_id,))
         user = cursor.fetchone()
 
-        if user:
-            user_id = user[0]
+        if not user or password_fingerprint(user[2]) != token_fp:
+            flash("This password reset link is no longer valid.", "error")
+            return redirect(url_for("forgot_password"))
 
-            # Insert test history
+        if request.method == "POST":
+            new_password = request.form.get("new_password", "")
+            confirm_password = request.form.get("confirm_password", "")
+
+            if len(new_password) < 6:
+                flash("New password must be at least 6 characters.", "error")
+                return render_template("reset_password.html", token=token, username=user[1])
+
+            if new_password != confirm_password:
+                flash("Passwords do not match.", "error")
+                return render_template("reset_password.html", token=token, username=user[1])
+
             cursor.execute(
-                """
-                INSERT INTO typing_history 
-                (user_id, wpm, accuracy, mistakes, difficulty)
-                VALUES (%s, %s, %s, %s, %s)
-                """,
-                (user_id, wpm, accuracy, mistakes, difficulty)
+                "UPDATE users SET password = %s WHERE id = %s",
+                (generate_password_hash(new_password), user[0])
             )
-
-            # Update leaderboard
-            cursor.execute(
-                """
-                UPDATE leaderboard 
-                SET 
-                    best_wpm = GREATEST(best_wpm, %s),
-                    avg_wpm = (
-                        SELECT AVG(wpm) 
-                        FROM typing_history 
-                        WHERE user_id = %s
-                    ),
-                    tests_completed = tests_completed + 1,
-                    last_played = NOW()
-                WHERE user_id = %s
-                """,
-                (wpm, user_id, user_id)
-            )
-
             conn.commit()
-            close_db_connection(conn, cursor)
-            return "Score Saved", 200
-        else:
-            close_db_connection(conn, cursor)
-            return "User not found", 404
+
+            flash("Your password has been updated. You can now sign in.", "success")
+            return redirect(url_for("login"))
+
+        return render_template("reset_password.html", token=token, username=user[1])
 
     except Error as err:
-        print(f"Save Score Error: {err}")
-        close_db_connection(conn, cursor)
-        return f"Error: {err}", 500
+        conn.rollback()
+        print(f"Reset Password Error: {err}")
+        flash("An error occurred while resetting your password.", "error")
+        return redirect(url_for("forgot_password"))
+
+    finally:
+        if cursor:
+            cursor.close()
+        conn.close()
 
 
-# ============================================
-# Leaderboard Page
-# ============================================
+@app.route("/profile")
+def profile():
+    user_id = session.get("user_id")
 
-@app.route("/leaderboard")
-def leaderboard():
-    """Display full leaderboard"""
+    if not user_id:
+        flash("Please sign in to view your profile.", "error")
+        return redirect(url_for("login"))
+
     conn = get_db_connection()
     if conn is None:
-        flash('Database connection failed.', 'error')
-        return render_template("leaderboard.html", data=[])
+        flash("Database connection failed.", "error")
+        return redirect(url_for("home"))
 
+    cursor = None
     try:
         cursor = conn.cursor()
 
         cursor.execute("""
-            SELECT 
+            SELECT
+                users.username,
+                COALESCE(leaderboard.best_wpm, 0),
+                COALESCE(leaderboard.avg_accuracy, 0)
+            FROM users
+            LEFT JOIN leaderboard ON users.id = leaderboard.user_id
+            WHERE users.id = %s
+        """, (user_id,))
+
+        user = cursor.fetchone()
+
+        if not user:
+            session.clear()
+            flash("User account was not found. Please sign in again.", "error")
+            return redirect(url_for("login"))
+
+        cursor.execute(
+            "SELECT COUNT(*) FROM typing_history WHERE user_id = %s",
+            (user_id,)
+        )
+        tests_completed = cursor.fetchone()[0]
+
+        return render_template(
+            "profile.html",
+            username=user[0],
+            best_wpm=user[1],
+            avg_accuracy=round(float(user[2]), 1),
+            tests_completed=tests_completed
+        )
+
+    except Error as err:
+        print(f"Profile Error: {err}")
+        flash("Could not load your profile.", "error")
+        return redirect(url_for("home"))
+
+    finally:
+        if cursor:
+            cursor.close()
+        conn.close()
+
+
+@app.route("/profile/password", methods=["POST"])
+def update_password():
+    user_id = session.get("user_id")
+    if not user_id:
+        flash("Please sign in to update your password.", "error")
+        return redirect(url_for("login"))
+
+    new_password = request.form.get("new_password", "")
+    confirm_password = request.form.get("confirm_password", "")
+
+    if not new_password or not confirm_password:
+        flash("Please complete both password fields.", "error")
+        return redirect(url_for("profile"))
+
+    if len(new_password) < 6:
+        flash("New password must be at least 6 characters.", "error")
+        return redirect(url_for("profile"))
+
+    if new_password != confirm_password:
+        flash("New password and confirmation do not match.", "error")
+        return redirect(url_for("profile"))
+
+    conn = get_db_connection()
+    if conn is None:
+        flash("Database connection failed.", "error")
+        return redirect(url_for("profile"))
+
+    cursor = None
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT id FROM users WHERE id = %s", (user_id,))
+        if not cursor.fetchone():
+            session.clear()
+            flash("Session expired. Please sign in again.", "error")
+            return redirect(url_for("login"))
+
+        cursor.execute(
+            "UPDATE users SET password = %s WHERE id = %s",
+            (generate_password_hash(new_password), user_id)
+        )
+        conn.commit()
+
+        flash("Password updated successfully.", "success")
+        return redirect(url_for("profile"))
+
+    except Error as err:
+        conn.rollback()
+        print(f"Update Password Error: {err}")
+        flash("Could not update password.", "error")
+        return redirect(url_for("profile"))
+
+    finally:
+        if cursor:
+            cursor.close()
+        conn.close()
+
+
+@app.route("/save_score", methods=["POST"])
+def save_score():
+    user_id = session.get("user_id")
+
+    if not user_id:
+        return "Please log in before saving a result.", 401
+
+    try:
+        wpm = int(request.form.get("wpm", 0))
+        accuracy = int(request.form.get("accuracy", 100))
+        mistakes = int(request.form.get("mistakes", 0))
+    except ValueError:
+        return "Invalid score data.", 400
+
+    conn = get_db_connection()
+    if conn is None:
+        return "Database connection failed.", 500
+
+    cursor = None
+    try:
+        cursor = conn.cursor()
+        ensure_weekly_leaderboard_reset(cursor, conn)
+
+        try:
+            cursor.execute("""
+                INSERT INTO typing_history (user_id, wpm, accuracy, mistakes)
+                VALUES (%s, %s, %s, %s)
+            """, (user_id, wpm, accuracy, mistakes))
+        except Error as hist_err:
+            if getattr(hist_err, "errno", None) == 1054:
+                cursor.execute("""
+                    INSERT INTO typing_history (user_id, wpm, accuracy)
+                    VALUES (%s, %s, %s)
+                """, (user_id, wpm, accuracy))
+            else:
+                raise
+
+        cursor.execute("""
+            SELECT
+                COALESCE(best_wpm, 0),
+                COALESCE(avg_accuracy, 0),
+                COALESCE(tests_completed, 0)
+            FROM leaderboard
+            WHERE user_id = %s
+            LIMIT 1
+        """, (user_id,))
+        lb_row = cursor.fetchone()
+
+        if lb_row:
+            prev_best = int(lb_row[0])
+            prev_avg = float(lb_row[1])
+            prev_tests = int(lb_row[2])
+            new_tests = prev_tests + 1
+            new_best = max(prev_best, wpm)
+            new_avg = round(((prev_avg * prev_tests) + accuracy) / new_tests, 2)
+
+            cursor.execute("""
+                UPDATE leaderboard
+                SET best_wpm = %s, avg_accuracy = %s, tests_completed = %s
+                WHERE user_id = %s
+            """, (new_best, new_avg, new_tests, user_id))
+        else:
+            cursor.execute("""
+                INSERT INTO leaderboard (user_id, best_wpm, avg_accuracy, tests_completed)
+                VALUES (%s, %s, %s, 1)
+            """, (user_id, wpm, round(float(accuracy), 2)))
+
+        conn.commit()
+        return "Score saved successfully.", 200
+
+    except Error as err:
+        conn.rollback()
+        print(f"Save Score Error: {err}")
+        return "Could not save score.", 500
+
+    finally:
+        if cursor:
+            cursor.close()
+        conn.close()
+
+
+@app.route("/leaderboard")
+def leaderboard():
+    conn = get_db_connection()
+
+    if conn is None:
+        flash("Database connection failed.", "error")
+        return render_template("leaderboard.html", data=[], reset_info=None)
+
+    cursor = None
+    try:
+        cursor = conn.cursor()
+        reset_info = ensure_weekly_leaderboard_reset(cursor, conn)
+
+        cursor.execute("""
+            SELECT
                 users.username,
                 leaderboard.best_wpm,
-                leaderboard.avg_wpm,
-                leaderboard.tests_completed,
-                leaderboard.last_played
+                leaderboard.avg_accuracy,
+                leaderboard.tests_completed
             FROM leaderboard
             JOIN users ON users.id = leaderboard.user_id
+            WHERE leaderboard.tests_completed > 0
             ORDER BY leaderboard.best_wpm DESC
             LIMIT 100
         """)
-
         data = cursor.fetchall()
 
-        close_db_connection(conn, cursor)
-
-        return render_template("leaderboard.html", data=data)
+        return render_template("leaderboard.html", data=data, reset_info=reset_info)
 
     except Error as err:
         print(f"Leaderboard Error: {err}")
-        flash('An error occurred loading the leaderboard.', 'error')
-        close_db_connection(conn, cursor)
-        return render_template("leaderboard.html", data=[])
+        flash("An error occurred.", "error")
+        return render_template("leaderboard.html", data=[], reset_info=None)
 
+    finally:
+        if cursor:
+            cursor.close()
+        conn.close()
 
-# ============================================
-# API Endpoints
-# ============================================
-
-@app.route("/api/user_stats")
-@login_required
-def api_user_stats():
-    """Get user statistics as JSON"""
-    conn = get_db_connection()
-    if conn is None:
-        return jsonify({"error": "Database connection failed"}), 500
-
-    try:
-        cursor = conn.cursor(dictionary=True)
-
-        cursor.execute(
-            """
-            SELECT 
-                best_wpm,
-                avg_wpm,
-                tests_completed,
-                last_played
-            FROM leaderboard
-            WHERE user_id = %s
-            """,
-            (session['user_id'],)
-        )
-
-        stats = cursor.fetchone()
-        close_db_connection(conn, cursor)
-
-        return jsonify(stats or {})
-
-    except Error as err:
-        print(f"API Error: {err}")
-        close_db_connection(conn, cursor)
-        return jsonify({"error": str(err)}), 500
-
-
-# ============================================
-# Logout
-# ============================================
 
 @app.route("/logout")
 def logout():
-    """Handle user logout"""
     session.clear()
-    flash('You have been logged out.', 'info')
-    return redirect(url_for('login'))
+    flash("You have been signed out.", "info")
+    return redirect(url_for("login"))
 
-
-# ============================================
-# Error Handlers
-# ============================================
-
-@app.errorhandler(404)
-def page_not_found(e):
-    """Handle 404 errors"""
-    return render_template("404.html"), 404
-
-
-@app.errorhandler(500)
-def internal_server_error(e):
-    """Handle 500 errors"""
-    return render_template("500.html"), 500
-
-
-# ============================================
-# Run App
-# ============================================
 
 if __name__ == "__main__":
-    app.run(debug=True, host='0.0.0.0', port=5000)
+    app.run(debug=True, host="0.0.0.0", port=5000)

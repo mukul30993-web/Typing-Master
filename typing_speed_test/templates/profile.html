@@ -3,625 +3,203 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Profile - Typing Master</title>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👤</text></svg>">
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-        }
-
-        body {
-            margin: 0;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: linear-gradient(135deg, #020617 0%, #0f172a 50%, #1e293b 100%);
-            min-height: 100vh;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            color: white;
-            padding: 20px;
-        }
-
-        /* Background Animation */
-        .bg-animation {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            z-index: -1;
-            overflow: hidden;
-        }
-
-        .bg-circle {
-            position: absolute;
-            border-radius: 50%;
-            filter: blur(100px);
-            animation: float 10s ease-in-out infinite;
-        }
-
-        .circle1 {
-            width: 350px;
-            height: 350px;
-            background: rgba(56, 189, 248, 0.15);
-            top: -100px;
-            left: -100px;
-        }
-
-        .circle2 {
-            width: 300px;
-            height: 300px;
-            background: rgba(14, 165, 233, 0.12);
-            bottom: -80px;
-            right: -80px;
-            animation-delay: 3s;
-        }
-
-        @keyframes float {
-            0%, 100% { transform: translate(0, 0); }
-            50% { transform: translate(30px, -30px); }
-        }
-
-        /* Profile Card */
-        .profile-card {
-            width: 100%;
-            max-width: 420px;
-            background: rgba(30, 41, 59, 0.85);
-            backdrop-filter: blur(20px);
-            -webkit-backdrop-filter: blur(20px);
-            border-radius: 24px;
-            padding: 40px 30px;
-            text-align: center;
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            box-shadow: 
-                0 25px 50px rgba(0, 0, 0, 0.4),
-                0 0 40px rgba(56, 189, 248, 0.15);
-            animation: slideUp 0.5s ease-out;
-        }
-
-        @keyframes slideUp {
-            from {
-                opacity: 0;
-                transform: translateY(30px);
-            }
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-
-        /* Avatar */
-        .avatar-container {
-            position: relative;
-            display: inline-block;
-            margin-bottom: 20px;
-        }
-
-        .profile-avatar {
-            width: 130px;
-            height: 130px;
-            border-radius: 50%;
-            background: linear-gradient(135deg, #38bdf8, #0ea5e9);
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            font-size: 52px;
-            font-weight: 700;
-            color: white;
-            border: 4px solid rgba(56, 189, 248, 0.5);
-            box-shadow: 
-                0 0 30px rgba(56, 189, 248, 0.3),
-                inset 0 0 20px rgba(255, 255, 255, 0.1);
-            transition: all 0.3s ease;
-        }
-
-        .profile-avatar:hover {
-            transform: scale(1.05);
-            box-shadow: 
-                0 0 40px rgba(56, 189, 248, 0.5),
-                inset 0 0 20px rgba(255, 255, 255, 0.2);
-        }
-
-        .status-dot {
-            position: absolute;
-            bottom: 10px;
-            right: 10px;
-            width: 20px;
-            height: 20px;
-            background: #22c55e;
-            border-radius: 50%;
-            border: 3px solid rgba(30, 41, 59, 0.85);
-            animation: pulse 2s infinite;
-        }
-
-        @keyframes pulse {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.5; }
-        }
-
-        /* User Info */
-        .username {
-            color: white;
-            font-size: 28px;
-            font-weight: 700;
-            margin-bottom: 8px;
-        }
-
-        .user-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            background: rgba(56, 189, 248, 0.15);
-            color: #38bdf8;
-            padding: 6px 16px;
-            border-radius: 20px;
-            font-size: 13px;
-            font-weight: 600;
-            margin-bottom: 25px;
-        }
-
-        /* Stats Grid */
-        .stats-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 15px;
-            margin-bottom: 25px;
-        }
-
-        .stat-item {
-            background: rgba(15, 23, 42, 0.6);
-            border-radius: 16px;
-            padding: 18px 12px;
-            border: 1px solid rgba(255, 255, 255, 0.05);
-            transition: all 0.3s ease;
-        }
-
-        .stat-item:hover {
-            transform: translateY(-3px);
-            border-color: rgba(56, 189, 248, 0.3);
-            box-shadow: 0 10px 25px rgba(56, 189, 248, 0.15);
-        }
-
-        .stat-icon {
-            font-size: 28px;
-            margin-bottom: 8px;
-        }
-
-        .stat-value {
-            font-size: 28px;
-            font-weight: 700;
-            color: #38bdf8;
-            margin-bottom: 4px;
-        }
-
-        .stat-label {
-            font-size: 12px;
-            color: rgba(255, 255, 255, 0.5);
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-
-        /* Progress Section */
-        .progress-section {
-            background: rgba(15, 23, 42, 0.6);
-            border-radius: 16px;
-            padding: 20px;
-            margin-bottom: 25px;
-            border: 1px solid rgba(255, 255, 255, 0.05);
-        }
-
-        .progress-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 12px;
-        }
-
-        .progress-title {
-            font-size: 14px;
-            color: rgba(255, 255, 255, 0.7);
-        }
-
-        .progress-value {
-            font-size: 14px;
-            color: #38bdf8;
-            font-weight: 600;
-        }
-
-        .progress-bar {
-            height: 8px;
-            background: rgba(255, 255, 255, 0.1);
-            border-radius: 4px;
-            overflow: hidden;
-        }
-
-        .progress-fill {
-            height: 100%;
-            background: linear-gradient(90deg, #38bdf8, #0ea5e9);
-            border-radius: 4px;
-            transition: width 1s ease-out;
-        }
-
-        /* Achievements */
-        .achievements {
-            display: flex;
-            justify-content: center;
-            gap: 12px;
-            margin-bottom: 25px;
-            flex-wrap: wrap;
-        }
-
-        .achievement {
-            width: 50px;
-            height: 50px;
-            background: rgba(15, 23, 42, 0.6);
-            border-radius: 12px;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            font-size: 24px;
-            border: 2px solid rgba(255, 255, 255, 0.1);
-            transition: all 0.3s ease;
-            cursor: pointer;
-        }
-
-        .achievement:hover {
-            transform: translateY(-3px);
-            border-color: #38bdf8;
-            box-shadow: 0 10px 20px rgba(56, 189, 248, 0.2);
-        }
-
-        .achievement.locked {
-            opacity: 0.4;
-            filter: grayscale(1);
-        }
-
-        /* Buttons */
-        .btn {
-            width: 100%;
-            padding: 14px 24px;
-            border: none;
-            border-radius: 12px;
-            cursor: pointer;
-            font-size: 16px;
-            font-weight: 600;
-            transition: all 0.3s ease;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            gap: 10px;
-            margin-bottom: 12px;
-        }
-
-        .btn-primary {
-            background: linear-gradient(135deg, #38bdf8, #0ea5e9);
-            color: white;
-        }
-
-        .btn-primary:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 10px 25px rgba(56, 189, 248, 0.4);
-        }
-
-        .btn-secondary {
-            background: rgba(255, 255, 255, 0.1);
-            color: white;
-            border: 1px solid rgba(255, 255, 255, 0.2);
-        }
-
-        .btn-secondary:hover {
-            background: rgba(255, 255, 255, 0.15);
-            transform: translateY(-2px);
-        }
-
-        /* Modal */
-        .modal-overlay {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: rgba(0, 0, 0, 0.7);
-            display: none;
-            justify-content: center;
-            align-items: center;
-            z-index: 1000;
-            backdrop-filter: blur(5px);
-            padding: 20px;
-        }
-
-        .modal-overlay.active {
-            display: flex;
-        }
-
-        .modal {
-            background: rgba(30, 41, 59, 0.95);
-            backdrop-filter: blur(20px);
-            border-radius: 20px;
-            padding: 30px;
-            width: 100%;
-            max-width: 400px;
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            animation: modalSlide 0.3s ease-out;
-        }
-
-        @keyframes modalSlide {
-            from {
-                opacity: 0;
-                transform: scale(0.9);
-            }
-            to {
-                opacity: 1;
-                transform: scale(1);
-            }
-        }
-
-        .modal-title {
-            color: white;
-            font-size: 22px;
-            font-weight: 700;
-            margin-bottom: 20px;
-            text-align: center;
-        }
-
-        .form-group {
-            margin-bottom: 18px;
-        }
-
-        .form-group label {
-            display: block;
-            color: rgba(255, 255, 255, 0.7);
-            font-size: 13px;
-            margin-bottom: 8px;
-        }
-
-        .form-group input {
-            width: 100%;
-            padding: 14px 16px;
-            border: 2px solid rgba(255, 255, 255, 0.1);
-            border-radius: 12px;
-            background: rgba(15, 23, 42, 0.8);
-            color: white;
-            font-size: 15px;
-            transition: all 0.3s;
-        }
-
-        .form-group input:focus {
-            outline: none;
-            border-color: #38bdf8;
-            box-shadow: 0 0 15px rgba(56, 189, 248, 0.2);
-        }
-
-        .modal-buttons {
-            display: flex;
-            gap: 12px;
-            margin-top: 25px;
-        }
-
-        .modal-buttons .btn {
-            margin-bottom: 0;
-        }
-
-        /* Responsive */
-        @media (max-width: 480px) {
-            .profile-card {
-                padding: 30px 20px;
-            }
-
-            .profile-avatar {
-                width: 110px;
-                height: 110px;
-                font-size: 44px;
-            }
-
-            .username {
-                font-size: 24px;
-            }
-
-            .stats-grid {
-                gap: 10px;
-            }
-
-            .stat-item {
-                padding: 14px 10px;
-            }
-
-            .stat-value {
-                font-size: 24px;
-            }
-        }
-    </style>
+    <meta name="description" content="Player profile and account security on TypingMaster.">
+    <title>{{ username }} — Profile | TypingMaster</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23141416'/><rect x='6' y='7' width='3' height='18' rx='1.5' fill='%23f59e0b'/><text x='20' y='21' text-anchor='middle' font-family='monospace' font-weight='700' font-size='13' fill='%23f4f4f5'>TM</text></svg>">
 </head>
 <body>
 
-    <!-- Background Animation -->
-    <div class="bg-animation">
-        <div class="bg-circle circle1"></div>
-        <div class="bg-circle circle2"></div>
-    </div>
+    <header class="site-header">
+        <div class="page-shell header-inner">
+            <a href="{{ url_for('home') }}" class="brand">
+                <span class="brand-bar" aria-hidden="true"></span>
+                <span class="brand-name">TypingMaster</span>
+            </a>
 
-    <!-- Profile Card -->
-    <div class="profile-card">
-        
-        <!-- Avatar -->
-        <div class="avatar-container">
-            <div class="profile-avatar">
-                {{ username[0]|upper }}
-            </div>
-            <div class="status-dot"></div>
+            <button type="button" class="mobile-toggle" id="mobile-toggle" aria-label="Toggle navigation" aria-expanded="false">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    <line x1="4" y1="7" x2="20" y2="7"></line>
+                    <line x1="4" y1="12" x2="20" y2="12"></line>
+                    <line x1="4" y1="17" x2="20" y2="17"></line>
+                </svg>
+            </button>
+
+            <nav class="nav-menu" id="nav-menu" aria-label="Primary navigation">
+                <a href="{{ url_for('home') }}" class="nav-item">Practice</a>
+                <a href="{{ url_for('games') }}" class="nav-item">Games</a>
+                <a href="{{ url_for('leaderboard') }}" class="nav-item">Leaderboard</a>
+
+                <span class="nav-divider" aria-hidden="true"></span>
+
+                <a href="{{ url_for('profile') }}" class="nav-user-pill active" title="Profile">
+                    <span class="nav-avatar">{{ username[0]|upper }}</span>
+                    <span>{{ username }}</span>
+                </a>
+                <a href="{{ url_for('logout') }}" class="nav-item">Sign Out</a>
+            </nav>
         </div>
+    </header>
 
-        <!-- User Info -->
-        <h1 class="username">{{ username }}</h1>
-        <span class="user-badge">
-            🏅 {{ level|default('Beginner') }}
-        </span>
-
-        <!-- Stats Grid -->
-        <div class="stats-grid">
-            <div class="stat-item">
-                <div class="stat-icon">⚡</div>
-                <div class="stat-value">{{ best_wpm|default(0) }}</div>
-                <div class="stat-label">Best WPM</div>
-            </div>
-            <div class="stat-item">
-                <div class="stat-icon">🎯</div>
-                <div class="stat-value">{{ avg_wpm|default(0) }}</div>
-                <div class="stat-label">Avg WPM</div>
-            </div>
-            <div class="stat-item">
-                <div class="stat-icon">⌨️</div>
-                <div class="stat-value">{{ tests_completed|default(0) }}</div>
-                <div class="stat-label">Tests</div>
-            </div>
-            <div class="stat-item">
-                <div class="stat-icon">✅</div>
-                <div class="stat-value">{{ avg_accuracy|default(100) }}%</div>
-                <div class="stat-label">Accuracy</div>
-            </div>
-        </div>
-
-        <!-- Progress -->
-        <div class="progress-section">
-            <div class="progress-header">
-                <span class="progress-title">Level Progress</span>
-                <span class="progress-value">{{ xp|default(0) }} / {{ xp_next|default(100) }} XP</span>
-            </div>
-            <div class="progress-bar">
-                <div class="progress-fill" id="progressFill" style="width: {{ xp_percent|default(0) }}%"></div>
-            </div>
-        </div>
-
-        <!-- Achievements -->
-        <div class="achievements">
-            <div class="achievement" title="First Test">🎯</div>
-            <div class="achievement" title="Speed Demon">⚡</div>
-            <div class="achievement" title="Perfect Accuracy">💯</div>
-            <div class="achievement locked" title="100 Tests">🏆</div>
-            <div class="achievement locked" title="Typing Master">👑</div>
-        </div>
-
-        <!-- Buttons -->
-        <button class="btn btn-primary" onclick="window.location.href='/'">
-            <span>⌨️</span>
-            <span>Take Test</span>
-        </button>
-        <button class="btn btn-secondary" onclick="openModal()">
-            <span>✏️</span>
-            <span>Edit Profile</span>
-        </button>
-
-    </div>
-
-    <!-- Edit Modal -->
-    <div class="modal-overlay" id="editModal">
-        <div class="modal">
-            <h2 class="modal-title">✏️ Edit Profile</h2>
-            
-            <form id="editForm" onsubmit="saveProfile(event)">
-                <div class="form-group">
-                    <label for="editUsername">Username</label>
-                    <input 
-                        type="text" 
-                        id="editUsername" 
-                        value="{{ username }}"
-                        placeholder="Enter username"
-                        required>
+    <main class="page-shell main-content">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                <div class="flash-stack" role="status">
+                    {% for category, message in messages %}
+                        <div class="flash-banner {{ category }}">
+                            <span>{{ message }}</span>
+                            <button type="button" class="flash-close" aria-label="Dismiss message" onclick="this.parentElement.remove()">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                                </svg>
+                            </button>
+                        </div>
+                    {% endfor %}
                 </div>
-                
-                <div class="form-group">
-                    <label for="editEmail">Email</label>
-                    <input 
-                        type="email" 
-                        id="editEmail" 
-                        value="{{ email|default('') }}"
-                        placeholder="Enter email">
-                </div>
-                
-                <div class="modal-buttons">
-                    <button type="button" class="btn btn-secondary" onclick="closeModal()">
-                        Cancel
-                    </button>
-                    <button type="submit" class="btn btn-primary">
-                        Save
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
+            {% endif %}
+        {% endwith %}
 
+        <div class="profile-dashboard">
+            <div class="profile-stack">
+                <section class="zen-card profile-banner">
+                    <div class="profile-identity">
+                        <div class="profile-avatar">{{ username[0]|upper }}</div>
+                        <div>
+                            <h1>{{ username }}</h1>
+                            <span class="tier-pill">
+                                {% if best_wpm >= 90 %}
+                                    Master Typist
+                                {% elif best_wpm >= 70 %}
+                                    Expert Typist
+                                {% elif best_wpm >= 50 %}
+                                    Proficient Typist
+                                {% elif tests_completed > 0 %}
+                                    Intermediate Typist
+                                {% else %}
+                                    New Member
+                                {% endif %}
+                            </span>
+                        </div>
+                    </div>
+
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                        <a href="{{ url_for('leaderboard') }}" class="btn btn-secondary">Standings</a>
+                        <a href="{{ url_for('home') }}" class="btn btn-primary">Start Practice</a>
+                    </div>
+                </section>
+
+                <section class="kpi-grid-4" style="grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 0;" aria-label="Account metrics">
+                    <div class="zen-card kpi-card kpi-highlight">
+                        <span>Best Speed</span>
+                        <strong class="tabular">{{ best_wpm }} WPM</strong>
+                    </div>
+
+                    <div class="zen-card kpi-card">
+                        <span>Avg Accuracy</span>
+                        <strong class="tabular">{{ avg_accuracy }}%</strong>
+                    </div>
+
+                    <div class="zen-card kpi-card">
+                        <span>Tests Completed</span>
+                        <strong class="tabular">{{ tests_completed }}</strong>
+                    </div>
+
+                    <div class="zen-card kpi-card">
+                        <span>Status</span>
+                        <strong>{% if tests_completed >= 10 %}Active{% elif tests_completed > 0 %}Warming Up{% else %}Ready{% endif %}</strong>
+                    </div>
+                </section>
+
+                <section class="zen-card profile-progress-card">
+                    <h2>Skill Benchmarks</h2>
+
+                    <div class="benchmark-row">
+                        <div class="benchmark-label">
+                            <span>Speed Milestone (Target: 100 WPM)</span>
+                            <strong class="tabular">{{ best_wpm }} / 100 WPM</strong>
+                        </div>
+                        <div class="benchmark-track">
+                            <div class="benchmark-fill" style="width: {{ [best_wpm, 100]|min }}%"></div>
+                        </div>
+                    </div>
+
+                    <div class="benchmark-row">
+                        <div class="benchmark-label">
+                            <span>Precision Target (Goal: 98% Accuracy)</span>
+                            <strong class="tabular">{{ avg_accuracy }}%</strong>
+                        </div>
+                        <div class="benchmark-track">
+                            <div class="benchmark-fill is-success" style="width: {{ [avg_accuracy, 100]|min }}%"></div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <section class="zen-card security-card" aria-labelledby="security-heading">
+                <h2 id="security-heading">Account Security</h2>
+                <p class="security-sub">Update your password to keep your player account protected.</p>
+
+                <form method="POST" action="{{ url_for('update_password') }}" id="updatePasswordForm">
+                    <div class="form-field">
+                        <label for="new_password" class="form-label">New Password</label>
+                        <div class="input-box">
+                            <svg class="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                            </svg>
+                            <input type="password" id="new_password" name="new_password" class="form-control" placeholder="At least 6 characters" minlength="6" autocomplete="new-password" required>
+                        </div>
+                    </div>
+
+                    <div class="form-field">
+                        <label for="confirm_password" class="form-label">Confirm New Password</label>
+                        <div class="input-box">
+                            <svg class="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="20 6 9 17 4 12"></polyline>
+                            </svg>
+                            <input type="password" id="confirm_password" name="confirm_password" class="form-control" placeholder="Re-enter new password" autocomplete="new-password" required>
+                        </div>
+                        <p class="form-inline-error" id="profileMismatch">New passwords do not match.</p>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-block" style="margin-top: 8px;">Update Password</button>
+                </form>
+            </section>
+        </div>
+    </main>
+
+    <footer class="site-footer">
+        <div class="page-shell footer-inner">
+            <span>TypingMaster</span>
+            <span>Signed in as {{ username }}</span>
+        </div>
+    </footer>
+
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
     <script>
-        // Modal Functions
-        function openModal() {
-            document.getElementById('editModal').classList.add('active');
+        const pwdForm = document.getElementById("updatePasswordForm");
+        const newPwd = document.getElementById("new_password");
+        const confirmPwd = document.getElementById("confirm_password");
+        const mismatchEl = document.getElementById("profileMismatch");
+
+        function checkProfileMatch() {
+            const mismatch = confirmPwd.value.length > 0 && newPwd.value !== confirmPwd.value;
+            mismatchEl.classList.toggle("visible", mismatch);
         }
 
-        function closeModal() {
-            document.getElementById('editModal').classList.remove('active');
-        }
+        newPwd.addEventListener("input", checkProfileMatch);
+        confirmPwd.addEventListener("input", checkProfileMatch);
 
-        // Close modal on outside click
-        document.getElementById('editModal').addEventListener('click', function(e) {
-            if (e.target === this) {
-                closeModal();
+        pwdForm.addEventListener("submit", function (e) {
+            if (newPwd.value !== confirmPwd.value) {
+                e.preventDefault();
+                mismatchEl.classList.add("visible");
+                confirmPwd.focus();
             }
-        });
-
-        // Save Profile
-        function saveProfile(e) {
-            e.preventDefault();
-            
-            const username = document.getElementById('editUsername').value;
-            const email = document.getElementById('editEmail').value;
-            
-            // Simulate save (replace with actual fetch)
-            fetch('/update_profile', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded'
-                },
-                body: `username=${encodeURIComponent(username)}&email=${encodeURIComponent(email)}`
-            })
-            .then(response => response.json())
-            .then(data => {
-                alert('Profile updated successfully!');
-                closeModal();
-                location.reload();
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                alert('Profile updated!');
-                closeModal();
-            });
-        }
-
-        // Animate progress bar on load
-        document.addEventListener('DOMContentLoaded', function() {
-            const progressFill = document.getElementById('progressFill');
-            if (progressFill) {
-                const targetWidth = progressFill.style.width;
-                progressFill.style.width = '0%';
-                setTimeout(() => {
-                    progressFill.style.width = targetWidth;
-                }, 100);
-            }
-        });
-
-        // Achievement hover effect
-        document.querySelectorAll('.achievement').forEach(achievement => {
-            achievement.addEventListener('mouseenter', function() {
-                if (!this.classList.contains('locked')) {
-                    this.style.transform = 'translateY(-5px) scale(1.1)';
-                }
-            });
-            achievement.addEventListener('mouseleave', function() {
-                this.style.transform = '';
-            });
         });
     </script>
-
 </body>
 </html>

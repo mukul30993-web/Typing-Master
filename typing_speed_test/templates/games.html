@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Play Meteor Drop, Word Sprint, and Precision Streak typing games on TypingMaster.">
+    <title>Typing Games | TypingMaster</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23141416'/><rect x='6' y='7' width='3' height='18' rx='1.5' fill='%23f59e0b'/><text x='20' y='21' text-anchor='middle' font-family='monospace' font-weight='700' font-size='13' fill='%23f4f4f5'>TM</text></svg>">
+</head>
+<body>
+
+    <header class="site-header">
+        <div class="page-shell header-inner">
+            <a href="{{ url_for('home') }}" class="brand">
+                <span class="brand-bar" aria-hidden="true"></span>
+                <span class="brand-name">TypingMaster</span>
+            </a>
+
+            <button type="button" class="mobile-toggle" id="mobile-toggle" aria-label="Toggle navigation" aria-expanded="false">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    <line x1="4" y1="7" x2="20" y2="7"></line>
+                    <line x1="4" y1="12" x2="20" y2="12"></line>
+                    <line x1="4" y1="17" x2="20" y2="17"></line>
+                </svg>
+            </button>
+
+            <nav class="nav-menu" id="nav-menu" aria-label="Primary navigation">
+                <a href="{{ url_for('home') }}" class="nav-item">Practice</a>
+                <a href="{{ url_for('games') }}" class="nav-item active">Games</a>
+                <a href="{{ url_for('leaderboard') }}" class="nav-item">Leaderboard</a>
+
+                <span class="nav-divider" aria-hidden="true"></span>
+
+                {% if session.get('user_id') %}
+                <a href="{{ url_for('profile') }}" class="nav-user-pill" title="Profile & security">
+                    <span class="nav-avatar">{{ session.get('username', 'U')[0]|upper }}</span>
+                    <span>{{ session.get('username') }}</span>
+                </a>
+                <a href="{{ url_for('logout') }}" class="nav-item">Sign Out</a>
+                {% else %}
+                <a href="{{ url_for('login') }}" class="nav-item">Sign In</a>
+                <a href="{{ url_for('register') }}" class="nav-cta">Create Account</a>
+                {% endif %}
+            </nav>
+        </div>
+    </header>
+
+    <main class="page-shell main-content">
+        <div class="arcade-shell">
+            <!-- Game Controls Pill Bar -->
+            <section class="zen-controls-bar" aria-label="Arcade controls">
+                <div class="pill-group" id="game-mode-group" role="group" aria-label="Select game">
+                    <button type="button" class="pill-btn active" data-game="meteor">Meteor Drop</button>
+                    <button type="button" class="pill-btn" data-game="sprint">Word Sprint</button>
+                    <button type="button" class="pill-btn" data-game="precision">Precision</button>
+                </div>
+
+                <span class="pill-divider" aria-hidden="true"></span>
+
+                <div class="pill-group" id="game-diff-group" role="group" aria-label="Difficulty">
+                    <button type="button" class="pill-btn" data-diff="chill">Chill</button>
+                    <button type="button" class="pill-btn active" data-diff="normal">Normal</button>
+                    <button type="button" class="pill-btn" data-diff="overdrive">Overdrive</button>
+                </div>
+
+                <span class="pill-divider" aria-hidden="true"></span>
+
+                <div class="pill-group" id="game-speed-group" role="group" aria-label="Game speed">
+                    <button type="button" class="pill-btn" data-speed="slow">Slow</button>
+                    <button type="button" class="pill-btn active" data-speed="normal">Normal</button>
+                    <button type="button" class="pill-btn" data-speed="fast">Fast</button>
+                </div>
+
+                <span class="pill-divider" aria-hidden="true"></span>
+
+                <div class="pill-group" id="game-time-group" role="group" aria-label="Game time limit">
+                    <button type="button" class="pill-btn active" data-time="0" title="Endless until lives run out">&infin;</button>
+                    <button type="button" class="pill-btn" data-time="30">30s</button>
+                    <button type="button" class="pill-btn" data-time="60">60s</button>
+                    <form class="custom-time-form" id="game-custom-time-form" title="Set custom seconds (10–600)">
+                        <input type="number" id="game-custom-time-input" class="custom-time-input" min="10" max="600" placeholder="sec" aria-label="Custom game time in seconds">
+                        <button type="submit" class="custom-time-apply">Set</button>
+                    </form>
+                </div>
+
+                <span class="pill-divider" aria-hidden="true"></span>
+
+                <div class="pill-group">
+                    <button type="button" class="pill-btn sound-btn" id="game-sound-btn" title="Cycle keystroke sound profile">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                        </svg>
+                        <span id="game-sound-label">Sound: Mech</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- Live Game HUD -->
+            <section class="arcade-hud" aria-label="Game statistics">
+                <div class="hud-tile is-amber">
+                    <span>Score</span>
+                    <strong class="tabular" id="hud-score">0</strong>
+                </div>
+                <div class="hud-tile">
+                    <span>Combo</span>
+                    <strong class="tabular" id="hud-combo">1x</strong>
+                </div>
+                <div class="hud-tile">
+                    <span>Live WPM</span>
+                    <strong class="tabular" id="hud-wpm">0</strong>
+                </div>
+                <div class="hud-tile">
+                    <span id="hud-stage-label">Wave</span>
+                    <strong class="tabular" id="hud-stage">1</strong>
+                </div>
+                <div class="hud-tile">
+                    <span>Time</span>
+                    <strong class="tabular" id="hud-time">&infin;</strong>
+                </div>
+                <div class="hud-tile">
+                    <span>Lives</span>
+                    <div class="hud-lives" id="hud-lives" aria-label="Lives remaining">
+                        <span class="life-pip"></span>
+                        <span class="life-pip"></span>
+                        <span class="life-pip"></span>
+                    </div>
+                </div>
+                <div class="hud-tile">
+                    <span>Best</span>
+                    <strong class="tabular" id="hud-best">0</strong>
+                </div>
+            </section>
+
+            <!-- Arcade Arena -->
+            <section class="arcade-arena" id="arcade-arena" aria-label="Typing game arena">
+                <canvas class="arena-canvas" id="meteor-canvas"></canvas>
+
+                <!-- Word Sprint / Precision Stage -->
+                <div class="sprint-stage" id="sprint-stage" hidden>
+                    <div class="sprint-word" id="sprint-word">ready</div>
+                    <div class="sprint-fuse-track" id="sprint-fuse-track" aria-hidden="true">
+                        <div class="sprint-fuse-fill" id="sprint-fuse-fill"></div>
+                    </div>
+                    <div class="sprint-next" id="sprint-next">
+                        <span>Next:</span>
+                        <strong id="sprint-next-word">...</strong>
+                    </div>
+                    <p class="sprint-sub" id="sprint-sub">Type the word before the fuse runs out</p>
+                </div>
+
+                <!-- Start / Pause / Game Over Overlay -->
+                <div class="arena-overlay" id="arena-overlay">
+                    <span class="page-eyebrow" id="overlay-tag">Arcade Mode</span>
+                    <h2 id="overlay-title">Meteor Drop</h2>
+                    <p id="overlay-desc">Type falling words before they cross the bottom line. Clear rare gold words for bonus points and extra lives.</p>
+
+                    <div class="overlay-stats" id="overlay-stats" hidden>
+                        <div class="overlay-stat">
+                            <span>Final Score</span>
+                            <strong class="tabular" id="over-score">0</strong>
+                        </div>
+                        <div class="overlay-stat">
+                            <span>Words</span>
+                            <strong class="tabular" id="over-words">0</strong>
+                        </div>
+                        <div class="overlay-stat">
+                            <span>Avg WPM</span>
+                            <strong class="tabular" id="over-wpm">0</strong>
+                        </div>
+                        <div class="overlay-stat">
+                            <span>Accuracy</span>
+                            <strong class="tabular" id="over-acc">100%</strong>
+                        </div>
+                        <div class="overlay-stat">
+                            <span>Best</span>
+                            <strong class="tabular" id="over-best">0</strong>
+                        </div>
+                    </div>
+
+                    <div style="display: flex; gap: 10px; margin-top: 6px;">
+                        <button type="button" class="btn btn-primary" id="start-game-btn">Start Game</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Typing Input Bar -->
+            <div class="arcade-input-bar" id="arcade-input-bar">
+                <span class="arcade-prompt-glyph" aria-hidden="true">&gt;_</span>
+                <input
+                    type="text"
+                    id="arcade-input"
+                    class="arcade-input"
+                    placeholder="Press Start Game (or Enter) to play..."
+                    autocomplete="off"
+                    autocapitalize="off"
+                    autocorrect="off"
+                    spellcheck="false"
+                    disabled
+                    aria-label="Game typing input"
+                >
+                <button type="button" class="btn btn-secondary" id="pause-game-btn" style="padding: 6px 12px; font-size: 12px;" disabled>Pause</button>
+                <button type="button" class="btn btn-secondary" id="restart-game-btn" style="padding: 6px 12px; font-size: 12px;">Reset</button>
+            </div>
+        </div>
+    </main>
+
+    <footer class="site-footer">
+        <div class="page-shell footer-inner">
+            <span>TypingMaster · Arcade</span>
+            <span><kbd>Enter</kbd> start · <kbd>Esc</kbd> reset · click arena anytime to focus</span>
+        </div>
+    </footer>
+
+    <script src="{{ url_for('static', filename='games.js') }}"></script>
+</body>
+</html>

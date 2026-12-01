@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Choose an email account to continue to TypingMaster.">
+    <title>Choose Account | TypingMaster</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23141416'/><rect x='6' y='7' width='3' height='18' rx='1.5' fill='%23f59e0b'/><text x='20' y='21' text-anchor='middle' font-family='monospace' font-weight='700' font-size='13' fill='%23f4f4f5'>TM</text></svg>">
+</head>
+<body>
+
+    <header class="site-header">
+        <div class="page-shell header-inner">
+            <a href="{{ url_for('home') }}" class="brand">
+                <span class="brand-bar" aria-hidden="true"></span>
+                <span class="brand-name">TypingMaster</span>
+            </a>
+
+            <nav class="nav-menu" aria-label="Primary navigation">
+                <a href="{{ url_for('home') }}" class="nav-item">Practice</a>
+                <a href="{{ url_for('games') }}" class="nav-item">Games</a>
+                <a href="{{ url_for('leaderboard') }}" class="nav-item">Leaderboard</a>
+                <span class="nav-divider" aria-hidden="true"></span>
+                <a href="{{ url_for('login') }}" class="nav-item">Sign In</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="auth-shell">
+        <section class="zen-card auth-panel" style="width: 100%; max-width: 440px;" aria-labelledby="chooser-heading">
+            <div class="auth-header">
+                <h1 id="chooser-heading">Choose an account</h1>
+                <p>Select an account to continue to TypingMaster</p>
+            </div>
+
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    <div class="flash-stack" role="status">
+                        {% for category, message in messages %}
+                            <div class="flash-banner {{ category }}"><span>{{ message }}</span></div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            {% endwith %}
+
+            {% if accounts %}
+            <div style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px;">
+                {% for acc in accounts %}
+                <form method="POST" action="{{ url_for('email_continue') }}">
+                    <input type="hidden" name="account_id" value="{{ acc[0] }}">
+                    <button type="submit" class="btn btn-secondary btn-block" style="justify-content: space-between; padding: 11px 14px;">
+                        <span style="display: inline-flex; align-items: center; gap: 10px; text-align: left;">
+                            <span class="nav-avatar">{{ acc[1][0]|upper }}</span>
+                            <span>
+                                <strong style="display: block; font-size: 13.5px; color: var(--text-primary);">{{ acc[1] }}</strong>
+                                <span style="display: block; font-size: 12px; color: var(--text-muted); font-weight: 400;">{{ acc[2] }}</span>
+                            </span>
+                        </span>
+                        <span style="color: var(--amber); font-family: var(--font-mono); font-size: 12px;">&rarr;</span>
+                    </button>
+                </form>
+                {% endfor %}
+            </div>
+            <div class="auth-divider"><span>or use another</span></div>
+            {% endif %}
+
+            <form method="POST" action="{{ url_for('email_continue') }}" style="display: flex; flex-direction: column; gap: 10px;">
+                <div class="input-box">
+                    <svg class="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
+                        <polyline points="22,6 12,13 2,6"></polyline>
+                    </svg>
+                    <input type="email" name="email" class="form-control" placeholder="name@example.com" autocomplete="email" required aria-label="Email address">
+                </div>
+                <button type="submit" class="btn btn-primary btn-block">Continue</button>
+            </form>
+
+            <div class="auth-footer">
+                <p><a href="{{ url_for('login') }}">&larr; Back to Sign In</a></p>
+            </div>
+        </section>
+    </main>
+</body>
+</html>
